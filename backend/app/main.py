@@ -34,6 +34,8 @@ def create_app():
     app.include_router(finding_ai_router)
     from .report_routes import router as report_router
     app.include_router(report_router)
+    from .dashboard_routes import router as dashboard_router
+    app.include_router(dashboard_router)
     app.add_middleware(BodyLimitMiddleware)
 
     @app.middleware('http')
