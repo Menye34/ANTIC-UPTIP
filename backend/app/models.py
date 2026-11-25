@@ -382,3 +382,7 @@ from .findings_models import FindingRecommendedObservation
 
 # Register persistent finding AI interactions.
 from .finding_ai_history_models import FindingAIHistory
+
+
+# Register persistent report storage and audit models.
+from .report_models import GeneratedReport, ReportEvent

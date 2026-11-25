@@ -13,7 +13,7 @@ const navigation = [
   ['Testing', document], ['Findings', document], ['Report', document], ['Audit Log', document],
 ]
 
-export default function AnalystShell({ children, displayName, initials, signingOut, onSignOut, sidebar = true, createActive = false, scopeOverview, targetsActive = false, testingPath, findingsPath }: {
+export default function AnalystShell({ children, displayName, initials, signingOut, onSignOut, sidebar = true, createActive = false, scopeOverview, targetsActive = false, testingPath, findingsPath, reportPath }: {
   children: ReactNode
   displayName?: string
   initials?: string
@@ -25,16 +25,18 @@ export default function AnalystShell({ children, displayName, initials, signingO
   targetsActive?: boolean
   testingPath?: string
   findingsPath?: string
+  reportPath?: string
 }) {
   const findingsBase = findingsPath?.replace(/\/findings$/, '')
+    ?? reportPath?.replace(/\/reports$/, '')
   const [accountOpen, setAccountOpen] = useState(false)
   const accountButton = useRef<HTMLButtonElement>(null)
   return <div className={sidebar ? "analyst-shell" : "analyst-shell assessment-shell-wide"}>
     {sidebar && <aside className="analyst-sidebar">
-      <div className="analyst-logo"><img src={(testingPath || findingsPath) ? testingShield : shield} alt="" />UPTIP</div>
+      <div className="analyst-logo"><img src={(testingPath || findingsPath || reportPath) ? testingShield : shield} alt="" />UPTIP</div>
       <nav aria-label="Analyst workspace">
         {navigation.map(([label, icon], index) => index === 0
-          ? <a href="/analyst/dashboard" aria-current={createActive || scopeOverview || testingPath || findingsPath ? undefined : "page"} key={label}><img src={icon} alt="" />{label}</a>
+          ? <a href="/analyst/dashboard" aria-current={createActive || scopeOverview || testingPath || findingsPath || reportPath ? undefined : "page"} key={label}><img src={icon} alt="" />{label}</a>
           : findingsBase && index === 1 ? <div className="analyst-assessment-nav" key={label}>
             <details>
               <summary><img src={icon} alt="" />Assessment</summary>
@@ -49,7 +51,8 @@ export default function AnalystShell({ children, displayName, initials, signingO
             </details>
           </div>
           : findingsBase && index === 3 ? <a href={findingsBase + '/testing'} key={label}><img src={icon} alt="" />Testing</a>
-          : findingsPath && index === 4 ? <a href={findingsPath} aria-current="page" key={label}><img src={icon} alt="" />Findings</a>
+          : findingsBase && index === 4 ? <a href={findingsBase + '/findings'} aria-current={findingsPath ? 'page' : undefined} key={label}><img src={icon} alt="" />Findings</a>
+          : findingsBase && index === 5 ? <a href={findingsBase + '/reports'} aria-current={reportPath ? 'page' : undefined} key={label}><img src={icon} alt="" />Report</a>
           : testingPath && index === 2 ? <div className="analyst-assessment-nav" key={label}>
             <details><summary><img src={icon} alt="" />Scope &amp; Targets</summary>
               <a href={testingPath.replace(/\/testing$/, '/scope')}>Authorized Scope</a>

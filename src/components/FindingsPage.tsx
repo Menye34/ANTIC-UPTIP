@@ -15,13 +15,14 @@ export type ConsolidatedFinding = {
 }
 type Props = {
   assessmentId: string; csrfToken?: string; onExpired: () => void; onTesting: () => void
+  onReport?: () => void
   findingId?: string; onFinding?: (id: string) => void; onBack?: () => void
   /** Optional test fixture; production fetches assessment-scoped findings from the API. */
   findings?: ConsolidatedFinding[]
 }
 const levels: FindingSeverity[] = ['Critical', 'High', 'Medium', 'Low']
 
-export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, onTesting, findingId, onFinding, onBack, findings: suppliedFindings }: Props) {
+export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, onTesting, onReport, findingId, onFinding, onBack, findings: suppliedFindings }: Props) {
   const expiredReported = useRef(false)
   const reportExpiry = () => { if (!expiredReported.current) { expiredReported.current = true; onExpired() } }
   useEffect(() => { expiredReported.current = false }, [assessmentId])
@@ -693,11 +694,29 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
             <td>{f.severity}</td><td>{f.source}</td><td><button type="button" className="findings-text-button" disabled={!onFinding} onClick={() => onFinding?.(f.id)}>View Details</button></td></tr>)}</tbody></table></div>
         {filtered.length === 0 && <p role="status">No findings match your filters.</p>}
         <footer className="findings-list-footer"><span>Showing {filtered.length} of {findings.length} findings</span>
-          <button type="button" disabled title="Report integration is not available yet">Go to Report →</button></footer>
+          <button
+            type="button"
+            disabled={!inReview || !onReport}
+            onClick={onReport}
+            title={!inReview
+              ? 'Complete testing before accessing the report'
+              : undefined}
+          >
+            Go to Report →
+          </button></footer>
       </> : <div className="findings-empty"><div className="findings-empty-icon" aria-hidden="true">◇</div>
         <h3>No findings yet</h3><p>Findings from security tests will appear here once available. You can also add a finding manually.</p>
         <small>{inReview ? 'No consolidated security issues were recorded for this assessment.' : 'Run tests from Testing or use Add Manual Finding to record an observation.'}</small>
-        {!inReview && <button type="button" className="findings-text-button" onClick={onTesting}>Go to Testing</button>}</div>}
+        {!inReview && <button type="button" className="findings-text-button" onClick={onTesting}>Go to Testing</button>}
+        {inReview && onReport && (
+          <button
+            type="button"
+            className="findings-text-button"
+            onClick={onReport}
+          >
+            Go to Report →
+          </button>
+        )}</div>}
     </section>
     </>}
     {manualOpen && <div className="findings-overlay" onClick={() => setManualOpen(false)}><section role="dialog" aria-modal="true" aria-label="Add Manual Finding" className="findings-manual-dialog" onClick={event => event.stopPropagation()}>

@@ -1,3 +1,5 @@
+import ReportContainer from './ReportContainer'
+import ReportPreviewContainer from './ReportPreviewContainer'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import AssessmentTargets from './AssessmentTargets'
@@ -223,23 +225,55 @@ export default function AssessmentPage(props: AssessmentPageProps) {
   const findingsMatch = props.path.match(
     /^\/analyst\/assessments\/([^/]+)\/findings(?:\/([^/]+))?$/
   )
+  const reportMatch = props.path.match(/^\/analyst\/assessments\/([^/]+)\/reports(?:\/([^/]+)\/preview)?$/)
+  const reports = Boolean(reportMatch)
+  const reportId = reportMatch?.[2]
   const findings = Boolean(findingsMatch)
   const assessmentId = findingsMatch?.[1]
   const findingId = findingsMatch?.[2]
   const assessmentBase = '/analyst/assessments/' + assessmentId
   const scopeOverview = /\/(scope|targets)$/.test(props.path) ? props.path.replace(/\/(scope|targets)$/, '') : undefined
   return <AnalystShell testingPath={testing ? props.path : undefined}
-    findingsPath={findings && !findingId ? props.path : undefined} targetsActive={targets} scopeOverview={scopeOverview} sidebar={findings ? !findingId : testing || create || Boolean(scopeOverview)} createActive={create} displayName={props.username}
+    findingsPath={findings && !findingId ? props.path : undefined}
+    reportPath={reports && !reportId ? props.path : undefined} targetsActive={targets} scopeOverview={scopeOverview} sidebar={reports ? !reportId : findings ? !findingId : testing || create || Boolean(scopeOverview)} createActive={create} displayName={props.username}
     initials={props.username.slice(0, 2).toUpperCase()} signingOut={props.signingOut} onSignOut={props.onSignOut}>
     <main className={testing ? 'analyst-content testing-content' : create ? 'analyst-content' : 'analyst-content assessment-overview'}>
       {props.logoutFailed && <p role="alert">Unable to sign out. Please try again.</p>}
-      {findings && assessmentId ? <FindingsPage
+      {reports ? (
+        reportId ? (
+          <ReportPreviewContainer
+            key={props.path}
+            assessmentId={reportMatch![1]}
+            reportId={reportId}
+            csrfToken={props.csrfToken}
+            onExpired={props.onExpired}
+            onBack={() => props.navigate(
+              '/analyst/assessments/' +
+              reportMatch![1] +
+              '/reports'
+            )}
+          />
+        ) : <ReportContainer
+          key={props.path}
+          assessmentId={reportMatch![1]}
+          csrfToken={props.csrfToken}
+          onExpired={props.onExpired}
+          onPreview={id => props.navigate(
+            '/analyst/assessments/' +
+            reportMatch![1] +
+            '/reports/' +
+            encodeURIComponent(id) +
+            '/preview'
+          )}
+        />
+      ) : findings && assessmentId ? <FindingsPage
         key={props.path}
         assessmentId={assessmentId}
         findingId={findingId}
         csrfToken={props.csrfToken}
         onExpired={props.onExpired}
         onTesting={() => props.navigate(assessmentBase + '/testing')}
+        onReport={() => props.navigate(assessmentBase + '/reports')}
         onFinding={id => props.navigate(assessmentBase + '/findings/' + encodeURIComponent(id))}
         onBack={() => props.navigate(assessmentBase + '/findings')}
       />
