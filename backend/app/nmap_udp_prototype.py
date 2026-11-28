@@ -1,8 +1,9 @@
 """Disconnected feasibility probe only. Not a registered scanner or authority.
 
-No target, socket send, slirp connection or production worker integration exists.
-CAP_NET_RAW is retained only in the child-owned user/network namespace. Packet
-sockets remain denied: Nmap/libpcap compatibility is deliberately not asserted.
+The default diagnostic has no target, sends no packets and has no production
+worker integration. CAP_NET_RAW is namespace-local. Packet sockets stay denied
+by default; a separate test-only gateway fixture explicitly selects raw capture.
+Nmap/libpcap compatibility is never asserted by this disconnected diagnostic.
 """
 import ctypes
 import ctypes.util
@@ -57,8 +58,10 @@ print(json.dumps({
 '''
 
 
-def _build_seccomp_filter(seccomp, Compare, *, route_lookup=False):
+def _build_seccomp_filter(seccomp, Compare, *, route_lookup=False, raw_capture=False):
     """Compile without loading; permits native policy validation offline."""
+    if raw_capture and not route_lookup:
+        raise ValueError('raw_capture_requires_isolated_gateway_mode')
     context = seccomp.seccomp_init(0x7fff0000)
     if not context:
         raise OSError('udp_probe_seccomp_failed')
@@ -70,11 +73,17 @@ def _build_seccomp_filter(seccomp, Compare, *, route_lookup=False):
                 raise OSError('udp_probe_seccomp_failed')
 
         if route_lookup:
-            # Separate loopback test variant. AF_PACKET (17) stays denied.
+            # Route-lookup fixture variant. AF_PACKET stays denied unless the
+            # separate independent-gateway raw capture mode is selected.
             for family in (0, 1, *range(3, 16)):
                 deny('socket', Compare(0, 4, family, 0))
-            deny('socket', Compare(0, 6, 16, 0))
+            deny('socket', Compare(0, 6, 17 if raw_capture else 16, 0))
             deny('socket', Compare(0, 4, 16, 0), Compare(2, 1, 0, 0))  # NETLINK_ROUTE only.
+            if raw_capture:
+                # Test-only scanner namespace; independent gateway filters
+                # actual packets. Packet sockets are RAW only, never host-wide.
+                for kind in (0, 1, 2, *range(4, 16)):
+                    deny('socket', Compare(0, 4, 17, 0), Compare(1, 7, 15, kind))
         else:
             deny('socket', Compare(0, 1, 2, 0))  # Only AF_INET, never AF_PACKET.
         # libseccomp rejects multiple comparisons of the same argument in one rule.
@@ -87,7 +96,14 @@ def _build_seccomp_filter(seccomp, Compare, *, route_lookup=False):
             # Protocol 0 must not also admit RAW or STREAM sockets.
             for kind in (0, 1, *range(3, 16)):
                 deny('socket', Compare(0, 4, 2, 0), Compare(2, 4, 0, 0), Compare(1, 7, 15, kind))
-        deny('socket', Compare(0, 4, 2, 0), Compare(2, 6, 17, 0))
+        if raw_capture:
+            for protocol in range(18, 255):
+                deny('socket', Compare(0, 4, 2, 0), Compare(2, 4, protocol, 0))
+            deny('socket', Compare(0, 4, 2, 0), Compare(2, 6, 255, 0))
+            for kind in (0, 1, 2, *range(4, 16)):
+                deny('socket', Compare(0, 4, 2, 0), Compare(2, 4, 255, 0), Compare(1, 7, 15, kind))
+        else:
+            deny('socket', Compare(0, 4, 2, 0), Compare(2, 6, 17, 0))
         deny('socket', Compare(1, 7, 15, 1))  # No SOCK_STREAM.
         for name in ('socketpair', 'setns', 'unshare', 'ptrace', 'process_vm_readv',
                      'process_vm_writev', 'pidfd_getfd', 'mount', 'umount2', 'mount_setattr',
@@ -100,7 +116,7 @@ def _build_seccomp_filter(seccomp, Compare, *, route_lookup=False):
         raise
 
 
-def _prepare_child(fds, *, route_lookup=False):
+def _prepare_child(fds, *, route_lookup=False, raw_capture=False):
     """Build a child-only hook. Never call it in the worker/parent process."""
     seccomp = ctypes.CDLL(ctypes.util.find_library('seccomp') or 'libseccomp.so.2', use_errno=True)
     seccomp.seccomp_init.restype = ctypes.c_void_p
@@ -141,7 +157,7 @@ def _prepare_child(fds, *, route_lookup=False):
         if libc.prctl(47, 2, NET_RAW, 0, 0):
             raise OSError('udp_probe_ambient_failed')
         _no_new_privileges()
-        context = _build_seccomp_filter(seccomp, Compare, route_lookup=route_lookup)
+        context = _build_seccomp_filter(seccomp, Compare, route_lookup=route_lookup, raw_capture=raw_capture)
         try:
             if seccomp.seccomp_load(context):
                 raise OSError('udp_probe_seccomp_failed')

@@ -36,8 +36,8 @@ def test_readonly_probe_requires_both_mount_and_erofs(mounted, denial, expected)
     assert result == {'readonly': expected, 'readonly_mount': mounted, 'readonly_open_errno': denial}
 
 
-@pytest.mark.parametrize('route_lookup', [False, True])
-def test_native_seccomp_policy_compiles_without_repeated_argument_comparisons(route_lookup):
+@pytest.mark.parametrize('route_lookup,raw_capture', [(False,False),(True,False),(True,True)])
+def test_native_seccomp_policy_compiles_without_repeated_argument_comparisons(route_lookup, raw_capture):
     """Use the real library, but never install a filter or change privileges."""
     name = ctypes.util.find_library('seccomp')
     if not name:
@@ -52,7 +52,7 @@ def test_native_seccomp_policy_compiles_without_repeated_argument_comparisons(ro
     class Compare(ctypes.Structure):
         _fields_ = [('arg', ctypes.c_uint), ('op', ctypes.c_int), ('a', ctypes.c_uint64), ('b', ctypes.c_uint64)]
 
-    context = module._build_seccomp_filter(lib, Compare, route_lookup=route_lookup)
+    context = module._build_seccomp_filter(lib, Compare, route_lookup=route_lookup, raw_capture=raw_capture)
     assert context
     lib.seccomp_release(context)
 
@@ -78,8 +78,8 @@ def test_protocol_filter_keeps_only_icmp_and_udp():
         assert denied is (protocol not in (1, 17))
 
 
-@pytest.mark.parametrize('route_lookup', [False, True])
-def test_complete_socket_filter_keeps_packet_and_other_netlink_protocols_denied(route_lookup):
+@pytest.mark.parametrize('route_lookup,raw_capture', [(False,False),(True,False),(True,True)])
+def test_complete_socket_filter_keeps_modes_and_other_netlink_protocols_separate(route_lookup, raw_capture):
     rules = []
     class Library:
         def seccomp_init(self, action): return 1
@@ -89,7 +89,7 @@ def test_complete_socket_filter_keeps_packet_and_other_netlink_protocols_denied(
             if name == 1: rules.append(comparisons)
             return 0
         def seccomp_release(self, context): pass
-    module._build_seccomp_filter(Library(), lambda *args: args, route_lookup=route_lookup)
+    module._build_seccomp_filter(Library(), lambda *args: args, route_lookup=route_lookup, raw_capture=raw_capture)
     def matches(comparison, values):
         index, op, a, b = comparison
         v = values[index]
@@ -102,8 +102,15 @@ def test_complete_socket_filter_keeps_packet_and_other_netlink_protocols_denied(
                 allowed = family == 2 and protocol in (1,17)
                 allowed = allowed or (route_lookup and family == 16 and protocol == 0)
                 allowed = allowed or (route_lookup and family == 2 and protocol == 0 and kind & 15 == 2)
+                allowed = allowed or (raw_capture and family in (2,17) and kind & 15 == 3
+                                      and (family == 17 or protocol == 255))
                 allowed = allowed and kind & 15 != 1
                 assert denied is (not allowed)
+
+
+def test_raw_capture_cannot_be_selected_without_gateway_route_mode():
+    with pytest.raises(ValueError, match='isolated_gateway_mode'):
+        module._build_seccomp_filter(None, None, raw_capture=True)
 
 
 def test_udp_prototype_is_disabled_and_has_no_registered_adapter():
