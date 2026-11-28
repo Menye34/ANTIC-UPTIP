@@ -50,6 +50,36 @@ print(json.dumps({
 '''
 
 
+def _build_seccomp_filter(seccomp, Compare):
+    """Compile without loading; permits native policy validation offline."""
+    context = seccomp.seccomp_init(0x7fff0000)
+    if not context:
+        raise OSError('udp_probe_seccomp_failed')
+    try:
+        def deny(name, *comparisons):
+            number = seccomp.seccomp_syscall_resolve_name(name.encode())
+            if number < 0 or seccomp.seccomp_rule_add(context, 0x00050000 | errno.EPERM,
+                    number, len(comparisons), *comparisons):
+                raise OSError('udp_probe_seccomp_failed')
+
+        deny('socket', Compare(0, 1, 2, 0))  # Only AF_INET, never AF_PACKET.
+        # libseccomp rejects multiple comparisons of the same argument in one rule.
+        # Deny the complement of {ICMP=1, UDP=17} with separate disjoint rules.
+        for protocol in (0, *range(2, 17)):
+            deny('socket', Compare(2, 4, protocol, 0))
+        deny('socket', Compare(2, 6, 17, 0))
+        deny('socket', Compare(1, 7, 15, 1))  # No SOCK_STREAM.
+        for name in ('socketpair', 'setns', 'unshare', 'ptrace', 'process_vm_readv',
+                     'process_vm_writev', 'pidfd_getfd', 'mount', 'umount2', 'mount_setattr',
+                     'fsopen', 'fsmount', 'move_mount', 'open_tree', 'bpf',
+                     'io_uring_setup', 'io_uring_enter', 'io_uring_register', 'capset', 'prctl'):
+            deny(name)
+        return context
+    except BaseException:
+        seccomp.seccomp_release(context)
+        raise
+
+
 def _prepare_child(fds):
     """Build a child-only hook. Never call it in the worker/parent process."""
     seccomp = ctypes.CDLL(ctypes.util.find_library('seccomp') or 'libseccomp.so.2', use_errno=True)
@@ -91,24 +121,8 @@ def _prepare_child(fds):
         if libc.prctl(47, 2, NET_RAW, 0, 0):
             raise OSError('udp_probe_ambient_failed')
         _no_new_privileges()
-        context = seccomp.seccomp_init(0x7fff0000)
-        if not context:
-            raise OSError('udp_probe_seccomp_failed')
+        context = _build_seccomp_filter(seccomp, Compare)
         try:
-            def deny(name, *comparisons):
-                number = seccomp.seccomp_syscall_resolve_name(name.encode())
-                if number < 0 or seccomp.seccomp_rule_add(context, 0x00050000 | errno.EPERM,
-                        number, len(comparisons), *comparisons):
-                    raise OSError('udp_probe_seccomp_failed')
-
-            deny('socket', Compare(0, 1, 2, 0))  # Only AF_INET, never AF_PACKET.
-            deny('socket', Compare(2, 1, 1, 0), Compare(2, 1, 17, 0))  # Only ICMP/UDP protocols.
-            deny('socket', Compare(1, 7, 15, 1))  # No SOCK_STREAM.
-            for name in ('socketpair', 'setns', 'unshare', 'ptrace', 'process_vm_readv',
-                         'process_vm_writev', 'pidfd_getfd', 'mount', 'umount2', 'mount_setattr',
-                         'fsopen', 'fsmount', 'move_mount', 'open_tree', 'bpf',
-                         'io_uring_setup', 'io_uring_enter', 'io_uring_register', 'capset', 'prctl'):
-                deny(name)
             if seccomp.seccomp_load(context):
                 raise OSError('udp_probe_seccomp_failed')
         finally:

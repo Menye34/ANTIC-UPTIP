@@ -1,5 +1,7 @@
 """Offline probe characterization. No scanner or operational database access."""
 from contextlib import contextmanager
+import ctypes
+import ctypes.util
 import json
 import os
 from types import SimpleNamespace
@@ -8,6 +10,47 @@ import pytest
 
 from app import nmap_udp_prototype as module
 from app.nmap_adapter import AdapterUnavailable
+
+
+def test_native_seccomp_policy_compiles_without_repeated_argument_comparisons():
+    """Use the real library, but never install a filter or change privileges."""
+    name = ctypes.util.find_library('seccomp')
+    if not name:
+        pytest.skip('Native libseccomp is required for compilation regression')
+    lib = ctypes.CDLL(name, use_errno=True)
+    lib.seccomp_init.restype = ctypes.c_void_p
+    lib.seccomp_init.argtypes = [ctypes.c_uint32]
+    lib.seccomp_rule_add.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_uint]
+    lib.seccomp_syscall_resolve_name.argtypes = [ctypes.c_char_p]
+    lib.seccomp_release.argtypes = [ctypes.c_void_p]
+
+    class Compare(ctypes.Structure):
+        _fields_ = [('arg', ctypes.c_uint), ('op', ctypes.c_int), ('a', ctypes.c_uint64), ('b', ctypes.c_uint64)]
+
+    context = module._build_seccomp_filter(lib, Compare)
+    assert context
+    lib.seccomp_release(context)
+
+
+def test_protocol_filter_keeps_only_icmp_and_udp():
+    calls = []
+
+    class Library:
+        def seccomp_init(self, action): return 1
+        def seccomp_syscall_resolve_name(self, name): return 1 if name == b'socket' else 2
+        def seccomp_rule_add(self, context, action, name, count, *comparisons):
+            assert len({item[0] for item in comparisons}) == count
+            calls.append((name, comparisons))
+            return 0
+        def seccomp_release(self, context): pass
+
+    module._build_seccomp_filter(Library(), lambda *args: args)
+    protocol_rules = [comparison for name, values in calls if name == 1
+                      for comparison in values if comparison[0] == 2]
+    for protocol in (*range(256), 65535, 2**32 - 1):
+        denied = any((op == 4 and protocol == value) or (op == 6 and protocol > value)
+                     for _, op, value, _ in protocol_rules)
+        assert denied is (protocol not in (1, 17))
 
 
 def test_udp_prototype_is_disabled_and_has_no_registered_adapter():

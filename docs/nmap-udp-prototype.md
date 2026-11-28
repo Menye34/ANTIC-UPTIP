@@ -84,3 +84,15 @@ setpriv --inh-caps=-all --ambient-caps=-all --no-new-privs \
 Missing kernel permissions or tools are a blocked/failed acceptance check, not
 permission to disable safeguards. Retaining a namespace-local capability across
 exec must be verified on Kali. No kernel acceptance is claimed by offline tests.
+
+### Kali initialization correction
+
+The first Kali probe failed in `preexec_fn` before the diagnostic program ran.
+Offline native-library reproduction found a deterministic defect: one socket
+rule compared protocol argument 2 twice in the same rule. libseccomp rejected
+that construction with `-EINVAL` (-22). The replacement denies protocol 0,
+2–16 and values above 17 using separate rules, preserving the exact allowed
+protocols ICMP (1) and UDP (17). Packet sockets remain forbidden. A native-library
+regression now compiles the real filter without loading it or changing any
+process privileges. Further Kali acceptance is still required; this correction
+does not prove that every remaining child setup step succeeds.
