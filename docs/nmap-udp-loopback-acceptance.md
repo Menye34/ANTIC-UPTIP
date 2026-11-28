@@ -74,3 +74,36 @@ cancellation, helper failure, and parent connectivity must be demonstrated in
 an isolated multi-endpoint fixture before designing production UDP dispatch.
 Existing TCP consent cannot authorize UDP. Existing worker and scanner policies
 remain unchanged and UDP execution remains disabled.
+
+## Route-lookup compatibility result and test variant
+
+Kali reached Nmap and returned `route_dst_netlink: cannot create AF_NETLINK
+socket: Operation not permitted`; the process terminated, output was correctly
+partial, and the test did not accept success. Nmap's upstream implementation
+uses `socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE)` followed by RTM_GETROUTE:
+https://svn.nmap.org/nmap/libnetutil/netutil.cc
+
+The loopback fixture now selects an explicit route-socket variant of the child
+filter: AF_NETLINK (16) with NETLINK_ROUTE (0) is allowed, while other netlink
+protocols and AF_PACKET remain denied. The original disconnected probe's
+default filter is unchanged. No CAP_NET_ADMIN or other new capability is added.
+This is not a seccomp payload-level read-only whitelist: kernel authorization
+must reject routing changes. Before Nmap runs, a fixed child verifies a route
+lookup and requires a new-route request to return EPERM. That attempted route
+change is confined to the disposable loopback namespace; it cannot affect host
+routes. An unexpected result fails and tears down the namespace before scanning.
+
+Native libseccomp tests compile both filters. Offline tests cover allowed and
+forbidden protocol/family combinations, including denied packet and other
+netlink sockets. The opt-in kernel test `kali_netlink_route_fixture_safety`
+separately verifies the route-query/mutation boundary without invoking Nmap.
+
+Run both kernel checks by replacing the final `-k` expression above with:
+
+```bash
+-k 'kali_netlink_route_fixture_safety or kali_nmap_udp_loopback_compatibility'
+```
+
+Neither the route-socket variant nor a successful lookup proves Nmap capture
+compatibility or authorizes external UDP dispatch. Further blocked socket paths
+must be reviewed individually; do not enable arbitrary socket families.

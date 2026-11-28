@@ -5,9 +5,10 @@ import os
 import pytest
 
 from app.nmap_adapter import AdapterConfig, AdapterUnavailable
+from app.nmap_adapter import verify_privileges
 from app.nmap_udp_prototype import EXECUTION_ENABLED
 from udp_nmap_fixture import (LoopbackFixtureBoundary, LoopbackNmapAdapter, PLAN,
-                              configure_loopback, run_loopback_nmap_probe)
+                              configure_loopback, check_route_access, run_loopback_nmap_probe)
 
 
 def config():
@@ -43,6 +44,8 @@ def test_fixture_rejects_excessive_resource_limits(timeout, limit):
 def test_fixture_network_setup_requires_live_disconnected_boundary():
     with pytest.raises(AdapterUnavailable, match='isolation_required'):
         configure_loopback(LoopbackFixtureBoundary())
+    with pytest.raises(AdapterUnavailable, match='disconnected_only'):
+        check_route_access(LoopbackFixtureBoundary())
 
 
 @pytest.mark.parametrize('target,port', [('192.0.2.1',53), ('127.0.0.1',53999), (None,53)])
@@ -63,6 +66,19 @@ def test_nmap_fixture_requires_separate_explicit_opt_in(monkeypatch):
     monkeypatch.delenv('UPTIP_UDP_NMAP_FIXTURE_TEST', raising=False)
     with pytest.raises(AdapterUnavailable, match='explicit_opt_in'):
         run_loopback_nmap_probe(config())
+
+
+def test_kali_netlink_route_fixture_safety():
+    if os.environ.get('UPTIP_UDP_NMAP_FIXTURE_TEST') != '1':
+        pytest.skip('Explicit isolated route-socket fixture opt-in required')
+    verify_privileges()
+    before = os.readlink('/proc/self/ns/net')
+    boundary = LoopbackFixtureBoundary()
+    with boundary.restrict(None, None):
+        configure_loopback(boundary)
+        check_route_access(boundary)
+    verify_privileges()
+    assert not boundary.enforced and os.readlink('/proc/self/ns/net') == before
 
 
 def test_kali_nmap_udp_loopback_compatibility():

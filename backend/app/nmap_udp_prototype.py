@@ -57,7 +57,7 @@ print(json.dumps({
 '''
 
 
-def _build_seccomp_filter(seccomp, Compare):
+def _build_seccomp_filter(seccomp, Compare, *, route_lookup=False):
     """Compile without loading; permits native policy validation offline."""
     context = seccomp.seccomp_init(0x7fff0000)
     if not context:
@@ -69,12 +69,19 @@ def _build_seccomp_filter(seccomp, Compare):
                     number, len(comparisons), *comparisons):
                 raise OSError('udp_probe_seccomp_failed')
 
-        deny('socket', Compare(0, 1, 2, 0))  # Only AF_INET, never AF_PACKET.
+        if route_lookup:
+            # Separate loopback test variant. AF_PACKET (17) stays denied.
+            for family in (0, 1, *range(3, 16)):
+                deny('socket', Compare(0, 4, family, 0))
+            deny('socket', Compare(0, 6, 16, 0))
+            deny('socket', Compare(0, 4, 16, 0), Compare(2, 1, 0, 0))  # NETLINK_ROUTE only.
+        else:
+            deny('socket', Compare(0, 1, 2, 0))  # Only AF_INET, never AF_PACKET.
         # libseccomp rejects multiple comparisons of the same argument in one rule.
         # Deny the complement of {ICMP=1, UDP=17} with separate disjoint rules.
         for protocol in (0, *range(2, 17)):
-            deny('socket', Compare(2, 4, protocol, 0))
-        deny('socket', Compare(2, 6, 17, 0))
+            deny('socket', Compare(0, 4, 2, 0), Compare(2, 4, protocol, 0))
+        deny('socket', Compare(0, 4, 2, 0), Compare(2, 6, 17, 0))
         deny('socket', Compare(1, 7, 15, 1))  # No SOCK_STREAM.
         for name in ('socketpair', 'setns', 'unshare', 'ptrace', 'process_vm_readv',
                      'process_vm_writev', 'pidfd_getfd', 'mount', 'umount2', 'mount_setattr',
@@ -87,7 +94,7 @@ def _build_seccomp_filter(seccomp, Compare):
         raise
 
 
-def _prepare_child(fds):
+def _prepare_child(fds, *, route_lookup=False):
     """Build a child-only hook. Never call it in the worker/parent process."""
     seccomp = ctypes.CDLL(ctypes.util.find_library('seccomp') or 'libseccomp.so.2', use_errno=True)
     seccomp.seccomp_init.restype = ctypes.c_void_p
@@ -128,7 +135,7 @@ def _prepare_child(fds):
         if libc.prctl(47, 2, NET_RAW, 0, 0):
             raise OSError('udp_probe_ambient_failed')
         _no_new_privileges()
-        context = _build_seccomp_filter(seccomp, Compare)
+        context = _build_seccomp_filter(seccomp, Compare, route_lookup=route_lookup)
         try:
             if seccomp.seccomp_load(context):
                 raise OSError('udp_probe_seccomp_failed')

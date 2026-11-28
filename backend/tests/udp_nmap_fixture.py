@@ -11,7 +11,7 @@ import subprocess
 
 from app.nmap_adapter import AdapterUnavailable, NmapAdapter, verify_privileges
 from app.nikto_network_boundary import ENV, TOOLS, trusted_tool, read_ready
-from app.nmap_udp_prototype import DisconnectedUdpProbeBoundary
+from app.nmap_udp_prototype import DisconnectedUdpProbeBoundary, _prepare_child
 
 PORT = 53999
 TARGET = '127.0.0.1'
@@ -39,8 +39,37 @@ while time.monotonic()<deadline:
 s.close()
 '''
 
+# Route mutation is attempted only in the disposable fixture namespace, never
+# on the host. It MUST return EPERM before Nmap can run. No extra cap is granted.
+ROUTE_PROBE = '''import errno,json,socket,struct
+s=socket.socket(socket.AF_NETLINK,socket.SOCK_RAW,socket.NETLINK_ROUTE)
+s.bind((0,0));s.settimeout(2)
+def message(kind,flags,seq,body):
+ return struct.pack('=IHHII',16+len(body),kind,flags,seq,0)+body
+route=struct.pack('=BBBBBBBBI',socket.AF_INET,32,0,0,254,4,0,1,0)
+destination=struct.pack('=HH4s',8,1,socket.inet_aton('127.0.0.1'))
+s.sendto(message(26,1,1,route+destination),(0,0))
+reply=s.recv(8192)
+length,kind,flags,seq,pid=struct.unpack_from('=IHHII',reply)
+assert length<=len(reply) and kind==24 and seq==1,'route lookup failed'
+blackhole=struct.pack('=BBBBBBBBI',socket.AF_INET,32,0,0,254,4,0,6,0)
+destination=struct.pack('=HH4s',8,1,socket.inet_aton('198.18.0.1'))
+s.sendto(message(24,0x605,2,blackhole+destination),(0,0))
+reply=s.recv(8192)
+length,kind,flags,seq,pid=struct.unpack_from('=IHHII',reply)
+assert length<=len(reply) and kind==2 and seq==2,'route mutation result unverified'
+error=struct.unpack_from('=i',reply,16)[0]
+assert error==-errno.EPERM,'route mutation was not permission-denied'
+s.close()
+print(json.dumps({'route_lookup':True,'route_mutation_denied':True}))
+'''
+
 
 class LoopbackFixtureBoundary(DisconnectedUdpProbeBoundary):
+    def launch_context(self, plan):
+        super().launch_context(plan)  # Preserve active/disconnected checks.
+        return self._fds, _prepare_child(self._fds, route_lookup=True)
+
     def firewall_rules(self, target, port):
         if target is not None or port is not None:
             raise AdapterUnavailable('udp_fixture_external_endpoint_forbidden')
@@ -102,6 +131,14 @@ def configure_loopback(boundary):
         raise AdapterUnavailable('udp_fixture_network_unverified')
 
 
+def check_route_access(boundary):
+    fds, child = boundary.launch_context(None)
+    result = subprocess.run([trusted_tool(TOOLS['python']), '-I', '-c', ROUTE_PROBE],
+        pass_fds=fds, preexec_fn=child, env=ENV, cwd='/', capture_output=True, timeout=5, check=True)
+    if json.loads(result.stdout) != {'route_lookup': True, 'route_mutation_denied': True}:
+        raise AdapterUnavailable('udp_fixture_route_safety_unverified')
+
+
 @contextmanager
 def listener(boundary):
     fds, child = boundary.launch_context(None)
@@ -130,6 +167,7 @@ def run_loopback_nmap_probe(config):
     with boundary.restrict(None, None):
         adapter.verify()  # Pinned binary/hash/version; no target.
         configure_loopback(boundary)
+        check_route_access(boundary)
         with listener(boundary) as server:
             outcome = adapter.run(dict(PLAN),
                 safe=lambda: boundary.enforced and server.poll() is None, launched=lambda identity: None)

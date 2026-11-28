@@ -36,7 +36,8 @@ def test_readonly_probe_requires_both_mount_and_erofs(mounted, denial, expected)
     assert result == {'readonly': expected, 'readonly_mount': mounted, 'readonly_open_errno': denial}
 
 
-def test_native_seccomp_policy_compiles_without_repeated_argument_comparisons():
+@pytest.mark.parametrize('route_lookup', [False, True])
+def test_native_seccomp_policy_compiles_without_repeated_argument_comparisons(route_lookup):
     """Use the real library, but never install a filter or change privileges."""
     name = ctypes.util.find_library('seccomp')
     if not name:
@@ -51,7 +52,7 @@ def test_native_seccomp_policy_compiles_without_repeated_argument_comparisons():
     class Compare(ctypes.Structure):
         _fields_ = [('arg', ctypes.c_uint), ('op', ctypes.c_int), ('a', ctypes.c_uint64), ('b', ctypes.c_uint64)]
 
-    context = module._build_seccomp_filter(lib, Compare)
+    context = module._build_seccomp_filter(lib, Compare, route_lookup=route_lookup)
     assert context
     lib.seccomp_release(context)
 
@@ -75,6 +76,31 @@ def test_protocol_filter_keeps_only_icmp_and_udp():
         denied = any((op == 4 and protocol == value) or (op == 6 and protocol > value)
                      for _, op, value, _ in protocol_rules)
         assert denied is (protocol not in (1, 17))
+
+
+@pytest.mark.parametrize('route_lookup', [False, True])
+def test_complete_socket_filter_keeps_packet_and_other_netlink_protocols_denied(route_lookup):
+    rules = []
+    class Library:
+        def seccomp_init(self, action): return 1
+        def seccomp_syscall_resolve_name(self, name): return 1 if name == b'socket' else 2
+        def seccomp_rule_add(self, context, action, name, count, *comparisons):
+            assert len({item[0] for item in comparisons}) == count
+            if name == 1: rules.append(comparisons)
+            return 0
+        def seccomp_release(self, context): pass
+    module._build_seccomp_filter(Library(), lambda *args: args, route_lookup=route_lookup)
+    def matches(comparison, values):
+        index, op, a, b = comparison
+        v = values[index]
+        return {1: v != a, 4: v == a, 6: v > a, 7: (v & a) == b}[op]
+    for family in range(65):
+        for protocol in (*range(33), 255, 2**32 - 1):
+            values = (family, 3, protocol)
+            denied = any(all(matches(c, values) for c in rule) for rule in rules)
+            allowed = family == 2 and protocol in (1,17)
+            allowed = allowed or (route_lookup and family == 16 and protocol == 0)
+            assert denied is (not allowed)
 
 
 def test_udp_prototype_is_disabled_and_has_no_registered_adapter():
