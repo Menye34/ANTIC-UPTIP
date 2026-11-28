@@ -98,6 +98,15 @@ forbidden protocol/family combinations, including denied packet and other
 netlink sockets. The opt-in kernel test `kali_netlink_route_fixture_safety`
 separately verifies the route-query/mutation boundary without invoking Nmap.
 
+Kali subsequently passed the route safety check but Nmap failed at
+`if_indextoname(1)`. A separate child diagnostic confirmed protocol-0 IPv4
+datagram sockets returned EPERM while protocol-17 sockets successfully resolved
+the same interface to `lo`. The loopback-only variant now also permits IPv4
+SOCK_DGRAM protocol 0, the kernel's default UDP protocol, for libc interface
+lookup. Protocol-0 RAW/STREAM sockets remain denied, including socket type flags;
+the default disconnected probe is unchanged. The route safety test now requires
+interface-name lookup to succeed before proceeding. No capabilities were added.
+
 Run both kernel checks by replacing the final `-k` expression above with:
 
 ```bash

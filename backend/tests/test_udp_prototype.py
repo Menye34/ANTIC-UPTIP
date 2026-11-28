@@ -96,11 +96,14 @@ def test_complete_socket_filter_keeps_packet_and_other_netlink_protocols_denied(
         return {1: v != a, 4: v == a, 6: v > a, 7: (v & a) == b}[op]
     for family in range(65):
         for protocol in (*range(33), 255, 2**32 - 1):
-            values = (family, 3, protocol)
-            denied = any(all(matches(c, values) for c in rule) for rule in rules)
-            allowed = family == 2 and protocol in (1,17)
-            allowed = allowed or (route_lookup and family == 16 and protocol == 0)
-            assert denied is (not allowed)
+            for kind in (1, 2, 3, 0x80002, 0x80003):
+                values = (family, kind, protocol)
+                denied = any(all(matches(c, values) for c in rule) for rule in rules)
+                allowed = family == 2 and protocol in (1,17)
+                allowed = allowed or (route_lookup and family == 16 and protocol == 0)
+                allowed = allowed or (route_lookup and family == 2 and protocol == 0 and kind & 15 == 2)
+                allowed = allowed and kind & 15 != 1
+                assert denied is (not allowed)
 
 
 def test_udp_prototype_is_disabled_and_has_no_registered_adapter():

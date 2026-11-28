@@ -42,6 +42,7 @@ s.close()
 # Route mutation is attempted only in the disposable fixture namespace, never
 # on the host. It MUST return EPERM before Nmap can run. No extra cap is granted.
 ROUTE_PROBE = '''import errno,json,socket,struct
+assert socket.if_indextoname(1)=='lo','interface lookup failed'
 s=socket.socket(socket.AF_NETLINK,socket.SOCK_RAW,socket.NETLINK_ROUTE)
 s.bind((0,0));s.settimeout(2)
 def message(kind,flags,seq,body):
@@ -61,7 +62,7 @@ assert length<=len(reply) and kind==2 and seq==2,'route mutation result unverifi
 error=struct.unpack_from('=i',reply,16)[0]
 assert error==-errno.EPERM,'route mutation was not permission-denied'
 s.close()
-print(json.dumps({'route_lookup':True,'route_mutation_denied':True}))
+print(json.dumps({'route_lookup':True,'route_mutation_denied':True,'interface_lookup':True}))
 '''
 
 
@@ -135,7 +136,7 @@ def check_route_access(boundary):
     fds, child = boundary.launch_context(None)
     result = subprocess.run([trusted_tool(TOOLS['python']), '-I', '-c', ROUTE_PROBE],
         pass_fds=fds, preexec_fn=child, env=ENV, cwd='/', capture_output=True, timeout=5, check=True)
-    if json.loads(result.stdout) != {'route_lookup': True, 'route_mutation_denied': True}:
+    if json.loads(result.stdout) != {'route_lookup': True, 'route_mutation_denied': True, 'interface_lookup': True}:
         raise AdapterUnavailable('udp_fixture_route_safety_unverified')
 
 

@@ -79,8 +79,14 @@ def _build_seccomp_filter(seccomp, Compare, *, route_lookup=False):
             deny('socket', Compare(0, 1, 2, 0))  # Only AF_INET, never AF_PACKET.
         # libseccomp rejects multiple comparisons of the same argument in one rule.
         # Deny the complement of {ICMP=1, UDP=17} with separate disjoint rules.
-        for protocol in (0, *range(2, 17)):
+        protocols = range(2, 17) if route_lookup else (0, *range(2, 17))
+        for protocol in protocols:
             deny('socket', Compare(0, 4, 2, 0), Compare(2, 4, protocol, 0))
+        if route_lookup:
+            # libc interface ioctls use AF_INET/SOCK_DGRAM/protocol 0 (UDP).
+            # Protocol 0 must not also admit RAW or STREAM sockets.
+            for kind in (0, 1, *range(3, 16)):
+                deny('socket', Compare(0, 4, 2, 0), Compare(2, 4, 0, 0), Compare(1, 7, 15, kind))
         deny('socket', Compare(0, 4, 2, 0), Compare(2, 6, 17, 0))
         deny('socket', Compare(1, 7, 15, 1))  # No SOCK_STREAM.
         for name in ('socketpair', 'setns', 'unshare', 'ptrace', 'process_vm_readv',
