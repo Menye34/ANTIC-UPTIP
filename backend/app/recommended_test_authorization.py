@@ -4,7 +4,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import load_only
 from .baseline_catalog import fingerprint
 from .models import Assessment, AssessmentTarget, User, RecommendationReviewEvent
-from .nikto_profile import plan, activation
 from .target_scope import classify, scope_entries
 
 
@@ -31,8 +30,11 @@ def preparation(db, assessment_id, actor_id, recommendation_id, *, lock=True):
                  if r['id'] == recommendation_id), None)
     if not item or item['decision'] != 'Reviewed' or item.get('review_outcome') != 'Accepted':
         raise StartUnavailable('recommendation_not_accepted')
-    if item.get('suggested_tool') != 'Nikto' or item.get('proposed_test', {}).get('id') != 'http-server-assessment':
-        raise StartUnavailable('recommended_profile_unsupported')
+    from .recommended_profiles import for_item
+    try:
+        profile = for_item(item)
+    except ValueError:
+        raise StartUnavailable('recommended_profile_unsupported') from None
     target = db.scalar(coordinated(select(AssessmentTarget).where(AssessmentTarget.id == item['target_id'],
         AssessmentTarget.assessment_id == assessment_id), read=True).execution_options(populate_existing=True))
     boundaries = scope_entries(db, assessment_id)
@@ -44,15 +46,18 @@ def preparation(db, assessment_id, actor_id, recommendation_id, *, lock=True):
     ports = authorized_ports(db, assessment_id, target.normalized_value)
     if ports and item['port'] not in ports: raise StartUnavailable('recommended_port_out_of_scope')
     from .models import BaselineToolState
-    tool = db.scalar(coordinated(select(BaselineToolState).where(BaselineToolState.tool == 'Nikto'), read=True)
+    tool_name = profile.POLICY['tool']
+    required_capability = 'http-server-assessment' if tool_name == 'Nikto' else 'tcp-service-discovery'
+    tool = db.scalar(coordinated(select(BaselineToolState).where(BaselineToolState.tool == tool_name), read=True)
                      .execution_options(populate_existing=True))
-    if tool is None or tool.state != 'enabled' or 'http-server-assessment' not in tool.capabilities:
-        raise StartUnavailable('nikto_tool_unavailable')
-    from .nikto_network_boundary import rules
+    if tool is None or tool.state != 'enabled' or required_capability not in tool.capabilities:
+        raise StartUnavailable('nikto_tool_unavailable' if tool_name == 'Nikto' else 'nmap_dns_tool_unavailable')
+    from .nikto_network_boundary import rules, dns_rules
     try:
-        selected = activation()
-        candidate = plan(item['target'], item['port'], item['service'], version=selected['policy']['version'])
-        rules(candidate['target'], candidate['port'])
+        selected = profile.activation()
+        candidate = (profile.plan(item['target'], item['port'], item['service'], version=selected['policy']['version'])
+                     if tool_name == 'Nikto' else profile.plan(item['target'], item['port'], item['service']))
+        (rules if tool_name == 'Nikto' else dns_rules)(candidate['target'], candidate['port'])
     except ValueError as exc:
         code = str(exc) if str(exc) in ('nikto_policy_activation_invalid','nikto_profile_integrity_invalid','nikto_policy_version_unsupported') else 'recommended_endpoint_unsupported'
         raise StartUnavailable(code) from None
@@ -69,8 +74,8 @@ def preparation(db, assessment_id, actor_id, recommendation_id, *, lock=True):
              'tool_revision': tool.revision,
              'observation_id': str(item['source_observation_id']), 'evidence_id': str(item['source_evidence_id']),
              'plan': candidate}
-    if selected['policy']['version'] == 2:
-        facts['dispatch_activation'] = {'policy_id': selected['policy']['id'], 'version': 2,
+    if selected['policy']['version'] == 2 or tool_name == 'Nmap':
+        facts['dispatch_activation'] = {'policy_id': selected['policy']['id'], 'version': selected['policy']['version'],
             'digest': selected['policy']['digest']}
     return facts
 

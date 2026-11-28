@@ -25,4 +25,7 @@ CAPABILITIES = (
         'Assess an explicitly observed HTTP server for server configuration and exposed-resource issues.', 'service_discovery'),
     Capability('web-application-assessment', 1, 'Web Application Assessment', 'OWASP ZAP',
         'Assess an explicitly evidenced web application within its separately authorized URL boundary.', 'web_application'),
+    Capability('dns-service-identification', 1, 'DNS Service Identification', 'Nmap',
+        'Request DNS server metadata over TCP 53 using dns-nsid. This does not establish a vulnerability or test recursion safety.',
+        'service_discovery', integrated=True, profile_id='nmap-dns-identification'),
 )

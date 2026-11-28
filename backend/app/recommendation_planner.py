@@ -25,7 +25,9 @@ def normalized_fact(observation):
     if type(port) is not int or not 1 <= port <= 65535:
         return None
     if kind == 'service_discovery':
-        if data.get('state') != 'open' or data.get('transport') != 'tcp' or data.get('service') not in ('http', 'https'):
+        if data.get('state') != 'open' or data.get('transport') != 'tcp' or data.get('service') not in ('http', 'https', 'domain'):
+            return None
+        if data['service'] == 'domain' and port != 53:
             return None
         fact = {'address': address, 'port': port, 'service': data['service'], 'transport': 'tcp'}
     elif kind == 'web_application':
@@ -78,13 +80,20 @@ def plan_recommendations(observations, *, completed_capabilities=()):
         for capability in CAPABILITIES:
             if capability.source_type != source.observation_type:
                 continue
+            dns = capability.key == 'dns-service-identification'
+            if source.observation_type == 'service_discovery' and ((fact['service'] == 'domain') != dns):
+                continue
             context = {'planner_version': 2, 'target_id': str(source.target_id),
                        'fact': fact, 'capability': capability.snapshot()}
             digest = fingerprint(context)
             if digest in seen or (str(source.target_id), capability.key, fingerprint(fact)) in completed_capabilities:
                 continue
             seen.add(digest)
-            if source.observation_type == 'service_discovery':
+            if dns:
+                reason = (f"DNS service detected on {fact['address']}:53 over TCP. "
+                          "Nmap can request server metadata with dns-nsid. "
+                          "This evidence does not establish a vulnerability or prove recursion is unsafe.")
+            elif source.observation_type == 'service_discovery':
                 reason = (
                     f"{fact['service'].upper()} service detected on "
                     f"{fact['address']}:{fact['port']}. "

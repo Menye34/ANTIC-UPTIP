@@ -73,3 +73,15 @@ export function intelligentRecommendationData(outcome: 'Accepted' | 'Rejected' |
     proposed_test: { id: 'http-server-assessment', version: 1, name: 'HTTP Server Assessment', tool: 'Nikto',
       description: 'Assess an evidenced HTTP server.', profile_id: null, definition_digest: 'b'.repeat(64) } }] }
 }
+
+export function dnsRecommendationData(outcome: 'Accepted' | 'Rejected' | null = null) {
+  const base = intelligentRecommendationData(outcome)
+  const reason = 'DNS service detected on TCP 53. Request server metadata; this does not establish a vulnerability.'
+  return { ...base, recommendations: [{ ...base.recommendations[0], title: 'DNS Service Identification',
+    service: 'domain', port: 53, reason, explanation: [reason], suggested_test: 'DNS Service Identification',
+    suggested_tool: 'Nmap', execution_status: 'requires_start_review' as const,
+    tool_integration_status: 'integrated' as const, execution_unavailability_reason: 'explicit_start_required',
+    proposed_test: { id: 'dns-service-identification', version: 1, name: 'DNS Service Identification', tool: 'Nmap',
+      description: 'Request DNS metadata over TCP 53 with dns-nsid.', profile_id: 'nmap-dns-identification',
+      definition_digest: 'b'.repeat(64) } }] }
+}

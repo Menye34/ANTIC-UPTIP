@@ -2,10 +2,35 @@ import { waitFor, act, cleanup, fireEvent, render, screen, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import TestingPage from './TestingPage'
 import type { ExecutionStatus } from '../services/testing'
-import { assessmentId, executionDetails, testingData, recommendationData, completionReview, completedCompletionReview, intelligentRecommendationData } from '../test-fixtures/testing'
+import { assessmentId, executionDetails, testingData, recommendationData, completionReview, completedCompletionReview, intelligentRecommendationData, dnsRecommendationData } from '../test-fixtures/testing'
 
 const reply = (value: unknown, status = 200) => ({ ok: status < 400, status, json: async () => value })
 const expired = vi.fn()
+
+it('displays a DNS recommendation through the existing recommendation cards without writing a decision', async () => {
+  const fetcher = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
+    expect(options?.method).toBeUndefined()
+    return reply(String(input).endsWith('/recommendations') ? dnsRecommendationData() : testingData(['Completed']))
+  })
+  vi.stubGlobal('fetch', fetcher)
+  render(<TestingPage assessmentId={assessmentId} onExpired={expired} csrfToken="csrf" />)
+  fireEvent.click(screen.getByRole('tab', { name: /Recommendations/ }))
+  expect(await screen.findByRole('heading', { name: 'DNS Service Identification' })).toBeVisible()
+  expect(screen.getByText(/does not establish a vulnerability/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Review Recommendation' })).toBeEnabled()
+  expect(fetcher.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+})
+
+it('uses the backend unsupported-followup reason for services without a matching capability', async () => {
+  const empty = { ...recommendationData(), count: 0, recommendations: [],
+    no_recommendation_reason: 'no_supported_followup',
+    decision_counts: { total: 0, pending_review: 0, reviewed: 0, deferred: 0, pending_completion: 0 } }
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => reply(String(input).endsWith('/recommendations')
+    ? empty : testingData(['Completed']))))
+  render(<TestingPage assessmentId={assessmentId} onExpired={expired} />)
+  fireEvent.click(screen.getByRole('tab', { name: /Recommendations/ }))
+  expect(await screen.findByText('Services were discovered, but no supported follow-up recommendation matches the available evidence.')).toBeVisible()
+})
 const closeDialog = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close')
 const showModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
 beforeEach(() => {

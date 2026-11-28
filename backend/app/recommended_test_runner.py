@@ -39,21 +39,25 @@ class RecommendedTestRunner:
             if job is None or job.status != 'Queued':
                 return False
             if not dispatch_readiness(job, boundary_enforced=True):
-                from .nikto_profile import validate_plan, activation
+                from .recommended_profiles import for_plan
 
                 plan = job.execution_plan
-                if not validate_plan(plan):
+                try:
+                    profile = for_plan(plan)
+                except ValueError:
+                    return False
+                if not profile.validate_plan(plan):
                     return False
 
                 # Historical disabled v1 jobs remain queued and are never
                 # silently upgraded to the active release.
-                if plan['profile_version'] != 2:
+                if job.tool == 'Nikto' and plan['profile_version'] != 2:
                     return False
 
                 # A v2 job is valid only under the exact selected release.
                 try:
-                    selected = activation()['policy']
-                    stale = (selected['version'] != 2
+                    selected = profile.activation()['policy']
+                    stale = (selected['version'] != plan['profile_version']
                              or selected['digest'] != plan['policy_digest'])
                 except (ValueError, TypeError, KeyError):
                     stale = True

@@ -14,8 +14,13 @@ def process_job(db, job_id):
     # Reuse the queue's established security-definer locking protocol.
     from .recommended_test_runner import locked
     job = locked(db, job_id)
-    if job is None or job.status != 'Completed' or job.tool != 'Nikto':
+    dns = job is not None and job.tool == 'Nmap' and job.profile_id == 'nmap-dns-identification'
+    if job is None or job.status != 'Completed' or not (job.tool == 'Nikto' or dns):
         return None
+    if dns:
+        from .nmap_dns_results import PROCESSOR as processor, VERSION as version
+    else:
+        processor, version = PROCESSOR, VERSION
     if (job.termination_verified is not True or job.output_partial is not False
             or not isinstance(job.stdout, bytes) or not isinstance(job.stderr, bytes)
             or not isinstance(job.output_digest, str)
@@ -23,22 +28,26 @@ def process_job(db, job_id):
         return None
     existing = db.scalar(select(RecommendedProcessingOutcome).where(
         RecommendedProcessingOutcome.job_id == job.id,
-        RecommendedProcessingOutcome.processor == PROCESSOR,
-        RecommendedProcessingOutcome.processor_version == VERSION,
+        RecommendedProcessingOutcome.processor == processor,
+        RecommendedProcessingOutcome.processor_version == version,
         RecommendedProcessingOutcome.output_digest == job.output_digest))
     if existing is not None:
         return existing
     now = datetime.now(timezone.utc)
     error = None
     try:
-        observations = normalize(job.stdout, target=job.execution_plan['target'],
-                                 port=job.execution_plan['port'], scheme=job.execution_plan['scheme'])
+        if dns:
+            from .nmap_dns_results import normalize as normalize_dns
+            observations = normalize_dns(job.stdout, job.execution_plan)
+        else:
+            observations = normalize(job.stdout, target=job.execution_plan['target'],
+                                     port=job.execution_plan['port'], scheme=job.execution_plan['scheme'])
     except (ValueError, KeyError, TypeError):
         observations = []
-        error = 'nikto_normalization_failed'
+        error = 'dns_normalization_failed' if dns else 'nikto_normalization_failed'
     outcome = RecommendedProcessingOutcome(
         job_id=job.id, assessment_id=job.assessment_id, target_id=job.target_id,
-        processor=PROCESSOR, processor_version=VERSION, output_digest=job.output_digest,
+        processor=processor, processor_version=version, output_digest=job.output_digest,
         status='Failed' if error else 'Succeeded', error_code=error,
         observation_count=len(observations), finished_at=now)
     db.add(outcome)

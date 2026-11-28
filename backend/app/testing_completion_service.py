@@ -199,9 +199,11 @@ def recommendation_state(db, assessment_id, user):
     outcomes = {event['recommendation_id']: event['outcome'] for event in sorted(
         row['review_events'] or [], key=lambda event: event['revision'])}
     from .nikto_profile import integration_available
+    from .nmap_dns_profile import integration_available as dns_available
     nikto_integrated = integration_available()
     for item in items:
-        if nikto_integrated and item.get('suggested_tool') == 'Nikto':
+        if ((nikto_integrated and item.get('suggested_tool') == 'Nikto')
+                or (item.get('proposed_test', {}).get('id') == 'dns-service-identification' and dns_available())):
             item['execution_status'] = 'requires_start_review'
             item['tool_integration_status'] = 'integrated'
             item['execution_unavailability_reason'] = 'explicit_start_required'
@@ -213,7 +215,9 @@ def recommendation_state(db, assessment_id, user):
     DecisionCounts.model_validate(counts)
     return {'assessment_id': str(row['id']), 'count': len(items), 'recommendations': items,
             'decision_counts': counts, 'execution_authorized': False, 'planner_version': 2,
-            'no_recommendation_reason': 'insufficient_supported_evidence' if not items else None}
+            'no_recommendation_reason': (None if items else 'no_supported_followup' if any(
+                item.observation_type == 'service_discovery' and not item.is_partial
+                for item in objects) else 'insufficient_supported_evidence')}
 
 
 def calculate_summary(state):

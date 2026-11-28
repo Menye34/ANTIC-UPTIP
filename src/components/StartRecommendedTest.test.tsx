@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import StartRecommendedTest from './StartRecommendedTest'
-import { assessmentId, intelligentRecommendationData } from '../test-fixtures/testing'
+import { assessmentId, intelligentRecommendationData, dnsRecommendationData } from '../test-fixtures/testing'
 
 const recommendation = intelligentRecommendationData('Accepted').recommendations[0]
 const ready = { assessment_id: assessmentId, recommendation_id: recommendation.id, ready: true,
@@ -36,6 +36,27 @@ function fetcher(overrides?: (url: string, options?: RequestInit) => Response | 
   })
   vi.stubGlobal('fetch', fn); return fn
 }
+
+it('uses the existing confirmation for DNS with the authoritative TCP endpoint', async () => {
+  const data = dnsRecommendationData('Accepted')
+  const dns = data.recommendations[0]
+  const calls = fetcher(url => {
+    if (url.endsWith('/recommendations')) return json(data)
+    if (url.endsWith('/start-readiness')) return json({ ...ready,
+      configured_profile: 'DNS Service Identification', endpoint: 'tcp://192.0.2.1:53' })
+    if (url.endsWith('/start')) return json({ ...receipt, tool: 'Nmap',
+      profile_id: 'nmap-dns-identification', profile_version: 1 }, 202)
+  })
+  render(<StartRecommendedTest assessmentId={assessmentId} recommendation={dns} csrfToken="csrf"
+    operation="idle" onOperationChange={vi.fn()} onStarted={started} onClose={closed} onExpired={expired} />)
+  expect(await screen.findByText('Ready to Start')).toBeVisible()
+  expect(screen.getByText('tcp://192.0.2.1:53')).toBeVisible()
+  expect(screen.getByText('Nmap')).toBeVisible()
+  expect(calls.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Start Test' }))
+  await waitFor(() => expect(started).toHaveBeenCalledOnce())
+  expect(calls.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
+})
 
 it('uses the Figma title and exactly Cancel / Start Test footer labels with server-owned configuration', async () => {
   fetcher(); render(<Wrapper />)

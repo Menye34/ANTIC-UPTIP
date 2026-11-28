@@ -19,9 +19,12 @@ def evaluate_recommendation(recommendation_id, observations):
     item = matches[0]
     # GET never grants scanner permission. Approved Nikto still requires the
     # separate creator-confirmed Start Test contract; alternatives remain absent.
-    from .nikto_profile import integration_available
-    reason = ('explicit_start_required' if item.get('suggested_tool') == 'Nikto' and integration_available()
-              else item['execution_unavailability_reason'])
+    from .recommended_profiles import for_item
+    try:
+        integrated = for_item(item).integration_available()
+    except ValueError:
+        integrated = False
+    reason = 'explicit_start_required' if integrated else item['execution_unavailability_reason']
     return {'eligible': False, 'reason_code': reason,
             'recommendation_id': item['id'],
             'source_observation_id': item['source_observation_id'],

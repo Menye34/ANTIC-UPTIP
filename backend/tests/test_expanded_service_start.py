@@ -1,7 +1,7 @@
 """New Start policy v4, immutable historical definitions, no real scanners."""
 from copy import deepcopy
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -87,7 +87,13 @@ def test_new_start_atomically_queues_v2_waits_for_host_and_preserves_receipt(cli
     assert result.status_code == 201, result.text
     assert result.json()['queued_execution_count'] == 2
     assert confirm(client, path, headers, review, key).json() == result.json()
-    host, service = db.scalars(select(BaselineExecutionRequest).order_by(BaselineExecutionRequest.profile_id)).all()
+    # A marked disposable database may retain unrelated assessment fixtures.
+    # Count every request for this assessment, so extra scheduling still fails.
+    requests = db.scalars(select(BaselineExecutionRequest).where(
+        BaselineExecutionRequest.assessment_id == UUID(result.json()['assessment_id'])
+    ).order_by(BaselineExecutionRequest.profile_id)).all()
+    assert len(requests) == 2
+    host, service = requests
     assert service.profile_version == 2
     receipt = db.get(ServiceDiscoveryConsent, service.id)
     original = deepcopy((receipt.snapshot, receipt.digest))

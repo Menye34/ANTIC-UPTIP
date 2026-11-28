@@ -111,11 +111,27 @@ def trusted_tool(path):
 
 def rules(target, port):
     """Only canonical literal interpolation; no analyst nft syntax is accepted."""
+    return _endpoint_rules(target, port, allow_dns=False)
+
+
+def dns_rules(target, port):
+    """DNS metadata profile only: exact TCP 53, never general DNS egress."""
+    if target is None and port is None:
+        return rules(None, None)
+    if type(port) is not int or port != 53:
+        raise AdapterUnavailable('dns_namespace_port_unsupported')
+    try:
+        return _endpoint_rules(target, port, allow_dns=True)
+    except (ValueError, TypeError):
+        raise AdapterUnavailable('dns_namespace_target_unsupported') from None
+
+
+def _endpoint_rules(target, port, *, allow_dns):
     if target is not None:
         ip = IPv4Address(target)
         if str(ip) != target or ip.is_loopback or ip.is_multicast or ip.is_unspecified or ip in IPv4Network('10.0.2.0/24'):
             raise AdapterUnavailable('nikto_namespace_target_unsupported')
-        if type(port) is not int or not 1 <= port <= 65535 or port == 53:
+        if type(port) is not int or not 1 <= port <= 65535 or (port == 53 and not allow_dns):
             raise AdapterUnavailable('nikto_namespace_port_unsupported')
     allow = f'ip daddr {target} tcp dport {port} accept;' if target is not None else ''
     return f'''table inet uptip {{
@@ -156,11 +172,14 @@ class NamespaceBoundary:
         return bool(self._installed and self._holder is not None and self._holder.poll() is None
                     and (self._slirp is None or self._slirp.poll() is None))
 
+    def firewall_rules(self, target, port):
+        return rules(target, port)
+
     @contextmanager
     def restrict(self, target, port):
         if self._holder is not None or self._poisoned:
             raise AdapterUnavailable('nikto_namespace_already_active')
-        script = rules(target, port)
+        script = self.firewall_rules(target, port)
         try:
             try:
                 stage = 'helper_trust'
@@ -281,3 +300,9 @@ class NamespaceBoundary:
             finally:
                 seccomp.seccomp_release(context)
         return self._fds, enter_child
+
+
+class DnsNamespaceBoundary(NamespaceBoundary):
+    """Same isolation/cleanup/escape guards with only the DNS endpoint policy."""
+    def firewall_rules(self, target, port):
+        return dns_rules(target, port)

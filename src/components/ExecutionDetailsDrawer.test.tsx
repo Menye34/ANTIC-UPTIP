@@ -36,6 +36,21 @@ afterEach(() => {
   else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
 })
 
+it('renders DNS metadata as escaped server information, not a vulnerability', async () => {
+  details.mockResolvedValue({ ...state(true), execution_kind: 'recommended',
+    test_name: 'DNS Service Identification', profile_id: 'nmap-dns-identification', profile_version: 1,
+    observations: [{ id: 'dns-observation', evidence_id: 'dns-evidence', type: 'dns_service_metadata', partial: false,
+      data: { address: '192.0.2.1', port: 53, transport: 'tcp', script: 'dns-nsid',
+        metadata: { 'bind.version': '<script>fixture</script>', 'id.server': 'fixture-server' } } }] })
+  await mount()
+  expect(screen.getByRole('region', { name: 'DNS server metadata' })).toBeVisible()
+  expect(screen.getByText('<script>fixture</script>')).toBeVisible()
+  expect(screen.getByText(/not a verified vulnerability/)).toBeVisible()
+  expect(screen.queryByText('No normalized observations are recorded for this test.')).not.toBeInTheDocument()
+  expect(document.querySelector('script')).toBeNull()
+  expect(original).not.toHaveBeenCalled()
+})
+
 it('polls sequentially, preserves disclosures, scroll and focus, and stops at stable completion', async () => {
   details.mockResolvedValueOnce(state()).mockResolvedValueOnce(state(true))
   await mount()

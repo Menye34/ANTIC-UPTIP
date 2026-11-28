@@ -270,7 +270,9 @@ function TestingAssessment({ assessmentId, onExpired: notifyExpired, csrfToken =
           {recommendations?.count === 0 && !recommendationError && <div className="testing-recommendations-empty">
             <div className="testing-recommendations-empty-icon" aria-hidden="true">⌕</div>
             <h3>No suggested next steps yet</h3>
-            <p>No recommendations are available for this assessment yet. Suggested next steps will appear here when supported analysis is available. Host discovery alone does not identify services or web applications.</p>
+            <p>{recommendations.no_recommendation_reason === 'no_supported_followup'
+              ? 'Services were discovered, but no supported follow-up recommendation matches the available evidence.'
+              : 'No recommendations are available for this assessment yet. Suggested next steps will appear here when supported analysis is available. Host discovery alone does not identify services or web applications.'}</p>
           </div>}
           {recommendations && recommendations.count > 0 && <div className="testing-recommendation-list">
             {recommendations.recommendations.map(item => <article className="testing-recommendation-item" key={item.id}>

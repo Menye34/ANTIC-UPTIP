@@ -201,7 +201,7 @@ function Drawer({ assessmentId, executionId, onClose, onExpired }: Props) {
           </section>
         )}
         <section className="testing-detail-section" aria-label="Test results"><h3>Test Results</h3>
-          {data.execution_kind === 'recommended' && niktoObservations.length === 0 && (
+          {data.execution_kind === 'recommended' && data.observations.length === 0 && (
             <p>No normalized observations are recorded for this test.</p>
           )}
           {niktoObservations.length > 0 && (
@@ -220,7 +220,13 @@ function Drawer({ assessmentId, executionId, onClose, onExpired }: Props) {
                 </span>
                 {o.partial && <span>Partial result</span>}
               </div>
-            ) : <p key={o.id}>{o.type}{o.partial && ' · Partial result'}</p>
+            ) : o.type === 'dns_service_metadata' ? <section key={o.id} aria-label="DNS server metadata">
+              <h4>DNS Server Metadata</h4>
+              <p>Server-reported metadata from TCP 53. This is not a verified vulnerability or a recursion-safety result.{o.partial && ' Partial result.'}</p>
+              <dl className="testing-metadata">{o.data.metadata && typeof o.data.metadata === 'object'
+                ? Object.entries(o.data.metadata).filter(([key, value]) => ['id.server', 'bind.version', 'nsid_hex'].includes(key) && typeof value === 'string')
+                  .map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>) : null}</dl>
+            </section> : <p key={o.id}>{o.type}{o.partial && ' · Partial result'}</p>
           )}
           {data.test_name === 'Network Discovery' && relatedServices.length > 0 && (
             <div className="testing-related-services">

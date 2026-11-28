@@ -22,7 +22,7 @@ from .worker_diagnostics import diagnostics
 from .recommended_test_consumer import pending_ids
 from .recommended_test_queue import RecommendedTestJob
 from .recommended_test_runner import RecommendedTestRunner
-from .nikto_network_boundary import NamespaceBoundary
+from .nikto_network_boundary import NamespaceBoundary, DnsNamespaceBoundary
 from .nmap_adapter import AdapterUnavailable
 
 
@@ -106,6 +106,13 @@ def main(argv=None):
             nikto = None
     store = EvidenceStore(args.evidence_directory)
     adapter.verify()  # Version only; no target or scan.
+    # DNS uses the same configured Nmap binary and worker, but never bypasses
+    # the recommended queue's exact-endpoint namespace containment.
+    dns_adapter = resolve_adapter('Nmap', 'nmap-dns-identification', AdapterConfig(
+        args.executable, args.sha256, args.version, min(args.timeout, 180),
+        min(args.output_limit, 5 * 1024 * 1024), args.safety_interval))
+    dns_boundary = DnsNamespaceBoundary()
+    dns_adapter.boundary = dns_boundary
     stopped = False
 
     def stop(*_):
@@ -153,6 +160,7 @@ def main(argv=None):
                 return True
         runner = ExecutionRunner(factory, adapter, store, worker_id, unhealthy)
         recommended_runner = RecommendedTestRunner(factory, nikto, boundary=boundary, stopping=unhealthy) if nikto else None
+        dns_runner = RecommendedTestRunner(factory, dns_adapter, boundary=dns_boundary, stopping=unhealthy)
         while not stopped:
             ownership.execute(text('SELECT 1'))
             recover_expired(factory)
@@ -171,11 +179,16 @@ def main(argv=None):
                 if stopped:
                     break
                 runner.run(request_id)
-            if recommended_runner:
+            if recommended_runner or dns_runner:
                 with factory() as db: recommended_ids = pending_ids(db)
                 for recommended_id in recommended_ids:
                     if unhealthy(): break
-                    recommended_runner.run(recommended_id)
+                    with factory() as db:
+                        job = db.get(RecommendedTestJob, recommended_id)
+                        is_dns = job is not None and job.tool == 'Nmap' and job.profile_id == 'nmap-dns-identification'
+                    runner_for_job = dns_runner if is_dns else recommended_runner
+                    if runner_for_job:
+                        runner_for_job.run(recommended_id)
             if args.once:
                 break
             for _ in range(20):

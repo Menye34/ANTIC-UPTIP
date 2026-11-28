@@ -6,7 +6,6 @@ is installed; until then it leaves queued jobs untouched.
 """
 from sqlalchemy import select
 from .recommended_test_queue import RecommendedTestJob
-from .nikto_profile import dispatch_enabled, validate_plan, PROFILE_ID
 
 
 def pending_ids(db, limit=100):
@@ -22,11 +21,16 @@ def dispatch_readiness(job, *, boundary_enforced=False):
 
     A false result must not change the job status to Running or launch a tool.
     """
-    if (not isinstance(job.execution_plan, dict) or job.status != 'Queued' or job.tool != 'Nikto'
-            or job.profile_id != PROFILE_ID or job.profile_version != job.execution_plan.get('profile_version')
-            or not validate_plan(job.execution_plan)):
+    from .recommended_profiles import for_plan
+    try:
+        profile = for_plan(job.execution_plan)
+    except ValueError:
         return False
-    return dispatch_enabled(job.execution_plan) and boundary_enforced is True
+    if (job.status != 'Queued' or job.tool != profile.POLICY['tool']
+            or job.profile_id != profile.PROFILE_ID or job.profile_version != job.execution_plan.get('profile_version')
+            or not profile.validate_plan(job.execution_plan)):
+        return False
+    return profile.dispatch_enabled(job.execution_plan) and boundary_enforced is True
 
 
 def fresh_scope_check(db, job):
