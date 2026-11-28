@@ -8,7 +8,7 @@ from .nmap_service_profile import CAPABILITY, PROFILE_ID
 from .nmap_profiles import service_profile
 
 
-def preparation(db, host_request, ports, *, profile_version=1):
+def source_context(db, host_request, capability=CAPABILITY):
     from .dispatch_verification import DispatchDenied
     from .nmap_dispatch_authorization import verify_start_snapshot_integrity, verify_current_scope_target
     from .models import (Assessment, AssessmentStartAuthorization, AssessmentTarget, User,
@@ -18,7 +18,6 @@ def preparation(db, host_request, ports, *, profile_version=1):
     def require(condition, code):
         if not condition:
             raise DispatchDenied(code)
-    profile = service_profile(profile_version)
     assessment = db.get(Assessment, host_request.assessment_id)
     require(assessment is not None and assessment.status == 'Testing', 'assessment_not_testing')
     actor = db.execute(select(User.id, User.status, User.role, User.password_change_required)
@@ -45,7 +44,7 @@ def preparation(db, host_request, ports, *, profile_version=1):
             'target_excluded_at_start')
     tool = db.get(BaselineToolState, 'Nmap')
     require(tool is not None and tool.state == 'enabled'
-            and CAPABILITY in tool.capabilities and PROFILE.capability in tool.capabilities,
+            and capability in tool.capabilities and PROFILE.capability in tool.capabilities,
             'service_tool_capability_unavailable')
     assignment = db.get(BaselineAssignment, (target.id, PROFILE.key))
     evaluation = db.get(BaselineEvaluation, assignment.evaluation_id) if assignment else None
@@ -53,6 +52,19 @@ def preparation(db, host_request, ports, *, profile_version=1):
     require(evaluation is not None and decision['status'] == 'resolved'
             and evaluation.fingerprint == fingerprint(evaluation.decision)
             and evaluation.fingerprint == fingerprint(decision), 'current_baseline_required')
+    lineage = {'start_snapshot_digest': auth.snapshot_digest,
+               'scope_revision': assessment.scope_revision, 'target_revision': target.revision,
+               'tool_revision': tool.revision, 'evaluation_id': str(evaluation.id),
+               'evaluation_fingerprint': evaluation.fingerprint}
+    return assessment, target, lineage
+
+
+def preparation(db, host_request, ports, *, profile_version=1):
+    from .dispatch_verification import DispatchDenied
+    def require(condition, code):
+        if not condition: raise DispatchDenied(code)
+    profile = service_profile(profile_version)
+    assessment, target, lineage = source_context(db, host_request)
     if profile_version == 2:
         # Unlike the fixed automatic baseline, expanded scanning is explicitly
         # requested. Any current port restriction remains an upper boundary.
@@ -60,12 +72,6 @@ def preparation(db, host_request, ports, *, profile_version=1):
         requested = profile.canonical_ports(ports)
         boundary = authorized_ports(db, assessment.id, target.normalized_value)
         require(not boundary or set(requested).issubset(boundary), 'service_ports_outside_scope')
-    # Fresh service consent binds CURRENT facts, rather than reinterpreting or
-    # rewriting the old host Start consent's tool/evaluation revisions.
-    lineage = {'start_snapshot_digest': auth.snapshot_digest,
-               'scope_revision': assessment.scope_revision, 'target_revision': target.revision,
-               'tool_revision': tool.revision, 'evaluation_id': str(evaluation.id),
-               'evaluation_fingerprint': evaluation.fingerprint}
     return {'schema_version': 1, 'purpose': 'explicit_service_discovery',
             'assessment_id': str(host_request.assessment_id),
             'target_id': str(host_request.target_id),

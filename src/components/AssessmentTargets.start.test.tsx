@@ -337,3 +337,22 @@ it('reviews the expanded profile through Start without a separate scheduling act
   expect(screen.queryByRole('button', { name: 'Schedule Service Discovery' })).not.toBeInTheDocument()
   expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/start'))).toBe(false)
 })
+
+it('reviews UDP target and ports separately without treating TCP approval as UDP approval', async () => {
+  const udp = { target_id: 'target', profile_id: 'udp-discovery', version: 1,
+    tool: 'Nmap', activity: 'UDP Discovery', scheduling_preparation: {
+      target_value: '192.0.2.1', authorized_udp_ports: [53, 123, 161],
+    } }
+  const review = { ...startReview, eligible_activities: [eligible, udp] }
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith('/readiness')
+    ? response(readinessResponse(review)) : response(targetList()))
+  vi.stubGlobal('fetch', fetcher)
+  render(<AssessmentTargets overview={'/analyst/assessments/' + id} csrfToken="csrf" onExpired={vi.fn()} />)
+  const start = await screen.findByRole('button', { name: 'Start Assessment' })
+  await waitFor(() => expect(start).toBeEnabled())
+  fireEvent.click(start)
+  expect(await screen.findByText(/192\.0\.2\.1, UDP 53, 123, 161/)).toBeVisible()
+  expect(screen.getByText(/Confirmation separately authorizes this UDP plan/)).toBeVisible()
+  expect(screen.queryByText(/192\.0\.2\.1, TCP/)).toBeNull()
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/start'))).toBe(false)
+})

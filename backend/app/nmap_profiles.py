@@ -10,6 +10,7 @@ from typing import Callable
 from .dispatch_policy import validate_plan as validate_host_plan
 from .nmap_service_profile import validate_plan as validate_service_plan
 from .nmap_tcp_service_profile import validate_plan as validate_expanded_service_plan
+from .nmap_udp_profile import validate_plan as validate_udp_plan
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,9 @@ class NmapProfile:
         if self.observation_type == 'service_discovery':
             return parse_services(content, parameters['target'], parameters['ports'],
                                   profile_version=self.version)
+        if self.observation_type == 'udp_port_discovery':
+            from .udp_results import parse_udp
+            return parse_udp(content, parameters['target'], parameters['ports'])
         raise ValueError('unsupported_nmap_result_processor')
 
 
@@ -43,6 +47,8 @@ PROFILES = (
                 'service_discovery', validate_service_plan),
     NmapProfile('service-discovery', 2, 'nmap-service-discovery', '2',
                 'service_discovery', validate_expanded_service_plan),
+    NmapProfile('udp-discovery',1,'nmap-udp-port-discovery','1',
+                'udp_port_discovery',validate_udp_plan),
 )
 
 

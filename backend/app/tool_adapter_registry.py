@@ -11,6 +11,7 @@ from typing import Callable
 from .nmap_adapter import AdapterConfig, NmapAdapter
 from .nikto_adapter import NiktoAdapter, NiktoConfig
 from .nmap_dns_adapter import DnsNmapAdapter
+from .nmap_udp_adapter import UdpNmapAdapter
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class ToolAdapterSpec:
 SPECS = (
     ToolAdapterSpec('Nmap', frozenset({'host-discovery', 'service-discovery'}), NmapAdapter),
     ToolAdapterSpec('Nmap', frozenset({'nmap-dns-identification'}), DnsNmapAdapter),
+    ToolAdapterSpec('Nmap', frozenset({'udp-discovery'}), UdpNmapAdapter),
     ToolAdapterSpec('Nikto', frozenset({'nikto-http-service-restricted'}), NiktoAdapter),
 )
 

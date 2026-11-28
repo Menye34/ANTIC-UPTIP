@@ -136,7 +136,7 @@ def snapshot_for(readiness):
                     and prep['target_revision'] == target['target_revision']
                     and prep['target_value'] == target['value'] and prep['target_kind'] == target['kind']
                     and item.get('policy_dependencies') == prep['dependencies']
-                    and (item['profile_id'] != 'service-discovery' or any(
+                    and (item['profile_id'] not in ('service-discovery','udp-discovery') or any(
                         other['profile_id'] == 'network-discovery' and other['start_review_eligible']
                         and other.get('scheduling_preparation') == prep.get('host_preparation')
                         for other in target['baseline_activities']))

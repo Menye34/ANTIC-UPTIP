@@ -16,7 +16,11 @@ def queue_baselines(db, authorization):
         AssessmentTarget.assessment_id == authorization.assessment_id,
     )))
     requests = []
-    for activity in sorted(activities, key=lambda a: (a['profile_id'] == 'service-discovery', a['target_id'], a['profile_id'])):
+    for activity in sorted(activities, key=lambda a: (a['profile_id'] in ('service-discovery','udp-discovery'), a['target_id'], a['profile_id'])):
+        if activity['profile_id'] == 'udp-discovery':
+            from .udp_discovery import queue
+            requests.append(queue(db, authorization, activity, requests))
+            continue
         if activity['profile_id'] == 'service-discovery':
             requests.append(queue_scoped_service(db, authorization, activity, requests))
             continue

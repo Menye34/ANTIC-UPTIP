@@ -4,7 +4,7 @@ export interface StartActivity {
   target_id: string
   profile_id: string
   version?: number
-  scheduling_preparation?: { authorized_tcp_ports?: number[]; target_value?: string }
+  scheduling_preparation?: { authorized_tcp_ports?: number[]; authorized_udp_ports?: number[]; target_value?: string }
   activity?: string
   tool?: string
   exclusion_code?: string

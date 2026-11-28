@@ -108,7 +108,10 @@ class SupervisedToolAdapter:
             raise
 
     def validate_execution_plan(self, plan):
-        return validate_plan(plan)
+        # Registering a result processor must not grant its launch context to
+        # this uncontained host/TCP adapter. UDP requires its own gateway.
+        return (isinstance(plan, dict) and plan.get('profile_id') in ('network-discovery','service-discovery')
+                and validate_plan(plan))
 
     def command(self, plan, version_probe):
         return ([self.config.executable, '--version'] if version_probe else

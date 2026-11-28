@@ -72,6 +72,7 @@ def main(argv=None):
     parser.add_argument('--nikto-version', help='Expected installed Nikto version')
     parser.add_argument('--once', action='store_true')
     parser.add_argument('--enable-dispatch', action='store_true', help='Explicit operator opt-in; never grants authorization')
+    parser.add_argument('--enable-udp', action='store_true', help='Only after separate Kali live UDP relay acceptance; never grants scope or consent')
     args = parser.parse_args(argv)
     if not args.enable_dispatch:
         parser.error('Dispatch requires explicit operator opt-in and independent runtime authorization.')
@@ -113,6 +114,13 @@ def main(argv=None):
         min(args.output_limit, 5 * 1024 * 1024), args.safety_interval))
     dns_boundary = DnsNamespaceBoundary()
     dns_adapter.boundary = dns_boundary
+    udp_adapter = None
+    if args.enable_udp:
+        udp_adapter = resolve_adapter('Nmap', 'udp-discovery', AdapterConfig(
+            args.executable, args.sha256, args.version, min(args.timeout,180),
+            min(args.output_limit,5*1024*1024), min(args.safety_interval,1)))
+        udp_adapter.verify()  # Disconnected version probe, not a scan.
+    print('uptip_udp_dispatch ' + json.dumps({'operator_enabled':bool(udp_adapter)}, sort_keys=True), flush=True)
     stopped = False
 
     def stop(*_):
@@ -159,6 +167,7 @@ def main(argv=None):
             except Exception:
                 return True
         runner = ExecutionRunner(factory, adapter, store, worker_id, unhealthy)
+        udp_runner = ExecutionRunner(factory, udp_adapter, store, worker_id, unhealthy) if udp_adapter else None
         recommended_runner = RecommendedTestRunner(factory, nikto, boundary=boundary, stopping=unhealthy) if nikto else None
         dns_runner = RecommendedTestRunner(factory, dns_adapter, boundary=dns_boundary, stopping=unhealthy)
         while not stopped:
@@ -172,13 +181,15 @@ def main(argv=None):
                 time.sleep(1)
                 continue
             with factory() as db:
-                ids = db.scalars(select(BaselineExecutionRequest.id)
+                requests = db.execute(select(BaselineExecutionRequest.id, BaselineExecutionRequest.profile_id)
                     .where(BaselineExecutionRequest.status == 'Queued')
                     .order_by(BaselineExecutionRequest.created_at, BaselineExecutionRequest.id).limit(100)).all()
-            for request_id in ids:
+            for request_id, profile_id in requests:
                 if stopped:
                     break
-                runner.run(request_id)
+                selected_runner = udp_runner if profile_id == 'udp-discovery' else runner
+                if selected_runner:
+                    selected_runner.run(request_id)
             if recommended_runner or dns_runner:
                 with factory() as db: recommended_ids = pending_ids(db)
                 for recommended_id in recommended_ids:

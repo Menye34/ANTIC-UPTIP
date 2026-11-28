@@ -86,6 +86,9 @@ def validate_preparation(facts):
     if facts['scheduling_policy'].get('id') == 'uptip-scoped-service-scheduling':
         from .service_start_preparation import validate
         return validate(facts)
+    if facts['scheduling_policy'].get('id') == 'uptip-udp-scheduling':
+        from .udp_start_preparation import validate
+        return validate(facts)
     try:
         content = {key: value for key, value in facts.items() if key != 'fingerprint'}
         plan = _build(facts['target_value'])

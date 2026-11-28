@@ -28,6 +28,9 @@ def verify(db, request, *, attempt=None, worker_id=None, claim_id=None):
         if not condition:
             raise DispatchDenied(code)
 
+    if request.profile_id == 'udp-discovery':
+        from .udp_discovery import verify_udp
+        return verify_udp(db, request, attempt=attempt, worker_id=worker_id, claim_id=claim_id)
     if request.profile_id == 'service-discovery':
         from .service_discovery import verify_service
         return verify_service(db, request, attempt=attempt, worker_id=worker_id, claim_id=claim_id)

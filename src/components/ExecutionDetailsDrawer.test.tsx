@@ -165,3 +165,28 @@ it('preserves legacy generic blocking reasons and displays event reasons as safe
   const event = screen.getByText(/<script>untrusted<\/script>/)
   expect(event.querySelector('script')).toBeNull()
 })
+
+it('shows UDP port uncertainty without manufacturing a service or version', async () => {
+  details.mockResolvedValue({ ...state(true), profile_id: 'udp-discovery', profile_version: 1,
+    test_name: 'UDP Discovery', observations: [
+      { id: 'udp-53', evidence_id: 'udp-evidence', type: 'udp_port_discovery', partial: false,
+        data: { address: '192.0.2.1', port: 53, transport: 'udp', state: 'open|filtered' } },
+      { id: 'udp-123', evidence_id: 'udp-evidence', type: 'udp_port_discovery', partial: false,
+        data: { address: '192.0.2.1', port: 123, transport: 'udp', state: 'open' } },
+    ] })
+  await mount()
+  const table = screen.getByRole('table', { name: 'Recorded UDP ports' })
+  expect(within(table).getByText('53/udp')).toBeVisible()
+  expect(within(table).getByText('Open or filtered (uncertain)')).toBeVisible()
+  expect(within(table).getByText('123/udp')).toBeVisible()
+  expect(within(table).queryByRole('columnheader', { name: 'Service' })).toBeNull()
+  expect(screen.queryByRole('table', { name: 'Discovered ports and services' })).toBeNull()
+  expect(original).not.toHaveBeenCalled()
+})
+
+it('does not turn missing UDP results into zero discovered services', async () => {
+  details.mockResolvedValue({ ...state(true), profile_id: 'udp-discovery', test_name: 'UDP Discovery', observations: [] })
+  await mount()
+  expect(screen.getByText(/No individual UDP port states are available/)).toBeVisible()
+  expect(screen.queryByText(/0 recorded open/)).toBeNull()
+})

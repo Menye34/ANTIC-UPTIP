@@ -314,6 +314,26 @@ def evaluate_readiness(db, assessment):
                                       ('Existing TCP scope restrictions exclude the baseline ports.' if not ports else
                                        'Current host baseline and enabled TCP service-discovery capability are required.')})
                 activities.append(service)
+            from .nmap_udp_profile import CAPABILITY as UDP_CAPABILITY, PROFILE_ID as UDP_PROFILE
+            # UDP is an independently configured capability. Its absence does
+            # not turn existing TCP-only assessments into a partial Start.
+            if host and states.get('Nmap') and UDP_CAPABILITY in states['Nmap'].capabilities:
+                from .udp_start_preparation import prepare as udp_prepare
+                udp={**host,'profile_id':UDP_PROFILE,'activity':'UDP Discovery','version':1}
+                try:
+                    prep=udp_prepare(host['scheduling_preparation']) if host['scheduling_preparation'] else None
+                except (ValueError,TypeError,KeyError):
+                    prep=None
+                allowed=prep is not None
+                udp.update(scheduling_preparation=prep,policy_eligible=allowed,start_review_eligible=allowed,
+                    required_capability=UDP_CAPABILITY,profile_digest=prep['profile_digest'] if prep else None,
+                    policy_dependencies=['network-discovery'],
+                    policy={'disposition':'preauthorized' if allowed else 'blocked',
+                            'rule_id':'schedule-udp-v1' if allowed else None,
+                            'reason_code':'udp_plan_verified' if allowed else 'udp_preparation_unavailable',
+                            'reason':'Fixed UDP port discovery is prepared for explicit Start confirmation.' if allowed else
+                                     'Current authorized IPv4 baseline and UDP capability are required.'})
+                activities.append(udp)
         eligible = any(item['start_review_eligible'] for item in activities)
         if not activities:
             target_reasons.append(reason('no_compatible_baseline', 'No compatible baseline is available.'))

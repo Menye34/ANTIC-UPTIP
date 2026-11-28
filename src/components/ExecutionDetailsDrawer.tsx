@@ -134,6 +134,10 @@ function Drawer({ assessmentId, executionId, onClose, onExpired }: Props) {
       && typeof o.data.message === 'string'
       && typeof o.data.path === 'string'
   )
+  const udpPorts = (data?.observations ?? []).filter(o => o.type === 'udp_port_discovery'
+    && o.data.transport === 'udp' && Number.isInteger(o.data.port)
+    && typeof o.data.port === 'number' && o.data.port >= 1 && o.data.port <= 65535
+    && ['open', 'open|filtered', 'closed', 'filtered'].includes(String(o.data.state)))
   const title = data?.status === 'Running' ? 'Running Test Details' : data?.status === 'Failed' ? 'Failed Test Details' : 'Test Details'
   return <dialog className="testing-review-dialog testing-execution-drawer" ref={dialog} aria-labelledby="execution-details-title" onCancel={event => { event.preventDefault(); onClose() }}>
     <header className="testing-review-header"><h2 id="execution-details-title">{title}</h2>
@@ -211,7 +215,16 @@ function Drawer({ assessmentId, executionId, onClose, onExpired }: Props) {
             <table aria-label="Discovered ports and services"><thead><tr><th>Port</th><th>Service</th><th>Version</th></tr></thead><tbody>{services.map(o =>
               <tr key={o.id}><td>{String(o.data.port)}/tcp{o.partial && ' · Partial'}</td><td>{String(o.data.service).toUpperCase()}</td><td>{typeof o.data.version === 'string' ? o.data.version : 'Not identified'}</td></tr>)}</tbody></table></>
             : null}
-          {data.observations.filter(o => o.type !== 'service_discovery' && o.type !== 'http_server_test').map(o =>
+          {data.profile_id === 'udp-discovery' && <section aria-label="UDP port states">
+            <h4>UDP Port Discovery</h4>
+            <p>Open means a UDP response was reported. Open or filtered means no conclusive response;
+              it does not establish an open service. Service names and versions are not inferred.</p>
+            {udpPorts.length ? <table aria-label="Recorded UDP ports"><thead><tr><th>Port</th><th>State</th></tr></thead>
+              <tbody>{udpPorts.map(o => <tr key={o.id}><td>{String(o.data.port)}/udp{o.partial && ' · Partial'}</td>
+                <td>{o.data.state === 'open|filtered' ? 'Open or filtered (uncertain)' : String(o.data.state)}</td></tr>)}</tbody></table>
+              : <p>No individual UDP port states are available. Review processing status and Original Tool Output.</p>}
+          </section>}
+          {data.observations.filter(o => o.type !== 'service_discovery' && o.type !== 'http_server_test' && o.type !== 'udp_port_discovery').map(o =>
             o.type === 'host_discovery' ? (
               <div className="testing-host-result" key={o.id}>
                 <span className="testing-host-address">{String(o.data.address ?? data.target)}</span>

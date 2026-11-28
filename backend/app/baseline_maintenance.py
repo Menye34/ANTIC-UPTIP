@@ -16,6 +16,8 @@ def record_tool_state(db, tool, state, capabilities):
     if tool == 'Nmap':
         from .nmap_service_profile import CAPABILITY
         allowed.add(CAPABILITY)
+        from .nmap_udp_profile import CAPABILITY as UDP_CAPABILITY
+        allowed.add(UDP_CAPABILITY)
     elif tool == 'Nikto':
         allowed.add('http-server-assessment')
     if not allowed or state not in TOOL_STATES or not set(capabilities) <= allowed:

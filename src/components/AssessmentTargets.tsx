@@ -520,6 +520,11 @@ export default function AssessmentTargets({ overview, csrfToken, onExpired, navi
             Service discovery performs active TCP connections and service detection on the ports listed below.
             Confirmation queues this plan; execution requires the worker’s independent authorization and safety checks.
           </p>}
+          {readiness.start_review.eligible_activities.some(activity => activity.profile_id === 'udp-discovery') && <p>
+            UDP discovery sends active probes only to the UDP ports listed below. An unanswered probe
+            does not prove a service is open. Confirmation separately authorizes this UDP plan;
+            execution still requires the worker’s independent scope and safety checks.
+          </p>}
           <ul>
             {readiness.start_review.eligible_activities.map(activity => (
               <li key={activity.target_id + ':' + activity.profile_id}>
@@ -527,6 +532,9 @@ export default function AssessmentTargets({ overview, csrfToken, onExpired, navi
                 {activity.activity || activity.profile_id}
                 {activity.scheduling_preparation?.authorized_tcp_ports && <span>
                   {activity.version !== undefined && <> v{activity.version}</>} — {activity.scheduling_preparation.target_value}, TCP {formatTcpPorts(activity.scheduling_preparation.authorized_tcp_ports)}
+                </span>}
+                {activity.scheduling_preparation?.authorized_udp_ports && <span>
+                  {activity.version !== undefined && <> v{activity.version}</>} — {activity.scheduling_preparation.target_value}, UDP {formatTcpPorts(activity.scheduling_preparation.authorized_udp_ports)}
                 </span>}
               </li>
             ))}
