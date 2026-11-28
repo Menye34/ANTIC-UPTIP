@@ -96,3 +96,13 @@ protocols ICMP (1) and UDP (17). Packet sockets remain forbidden. A native-libra
 regression now compiles the real filter without loading it or changing any
 process privileges. Further Kali acceptance is still required; this correction
 does not prove that every remaining child setup step succeeds.
+
+The next Kali diagnostic established a read-only mount (`ST_RDONLY`) but an
+`EACCES` open failure for `/etc/hostname`, which is owned by unmapped host root.
+The original assertion therefore confused DAC permissions with mount enforcement.
+The corrected probe uses a private parent-owned temporary file, verifies its
+writability before namespace entry, and requires **both** ST_RDONLY and EROFS in
+the child. It never writes or truncates that file in the child, verifies its
+contents afterward, and removes the temporary directory. EACCES is not accepted
+as a substitute for mount protection. Diagnostic results include fixed mount and
+errno fields without exposing the temporary path.

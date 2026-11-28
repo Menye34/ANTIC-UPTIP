@@ -2,14 +2,38 @@
 from contextlib import contextmanager
 import ctypes
 import ctypes.util
+import ast
+import errno
 import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from app import nmap_udp_prototype as module
 from app.nmap_adapter import AdapterUnavailable
+
+
+@pytest.mark.parametrize('mounted,denial,expected', [
+    (True, errno.EROFS, True), (True, errno.EACCES, False),
+    (False, errno.EROFS, False), (False, errno.EACCES, False), (True, 0, False),
+])
+def test_readonly_probe_requires_both_mount_and_erofs(mounted, denial, expected):
+    # Execute the actual child helper, not a separate model of its logic.
+    helper = next(node for node in ast.parse(module.PROBE).body
+                  if isinstance(node, ast.FunctionDef) and node.name == 'readonly_check')
+    def open_file(path, flags):
+        assert path == '/fixture' and flags == os.O_WRONLY
+        if denial:
+            raise OSError(denial, 'fixture')
+        return 999
+    namespace = {'errno': errno, 'os': SimpleNamespace(
+        statvfs=lambda path: SimpleNamespace(f_flag=os.ST_RDONLY if mounted else 0),
+        ST_RDONLY=os.ST_RDONLY, O_WRONLY=os.O_WRONLY, open=open_file, close=lambda fd: None)}
+    exec(compile(ast.Module(body=[helper], type_ignores=[]), '<readonly-probe>', 'exec'), namespace)
+    result = namespace['readonly_check']('/fixture')
+    assert result == {'readonly': expected, 'readonly_mount': mounted, 'readonly_open_errno': denial}
 
 
 def test_native_seccomp_policy_compiles_without_repeated_argument_comparisons():
@@ -93,6 +117,7 @@ def simulated_probe(monkeypatch):
         'raw_udp': True, 'raw_icmp': True, 'udp': True, 'raw_tcp': False,
         'packet': False, 'ipv6': False, 'unix': False, 'readonly': True,
         'escape_denied': True, 'no_new_privileges': 1,
+        'readonly_mount': True, 'readonly_open_errno': errno.EROFS,
         'caps': {k: 1 << 13 for k in ('CapEff','CapPrm','CapInh','CapAmb','CapBnd')},
         'network_namespace': 'net:[fixture-child]', 'user_namespace': 'user:[fixture-child]',
     }
@@ -114,7 +139,12 @@ def simulated_probe(monkeypatch):
     def run(argv, **options):
         assert argv == ['/trusted/python', '-I', '-c', module.PROBE]
         assert options['timeout'] == 10 and options['check'] is True
-        assert options['env'] == module.ENV and options['cwd'] == '/'
+        environment = dict(options['env'])
+        fixture = Path(environment.pop('UPTIP_UDP_READONLY_PROBE'))
+        assert fixture.read_bytes() == b'uptip-readonly-probe'
+        assert fixture.stat().st_uid == os.getuid()
+        assert fixture.stat().st_mode & 0o777 == 0o600
+        assert environment == module.ENV and options['cwd'] == '/'
         assert options['pass_fds'] == ()
         calls.append('fixed_probe_only')
         return SimpleNamespace(stdout=json.dumps(report).encode())
@@ -137,6 +167,7 @@ def test_offline_probe_never_grants_dispatch_authority(simulated_probe):
     ('raw_udp', False), ('raw_icmp', False), ('packet', True), ('raw_tcp', True),
     ('ipv6', True), ('unix', True), ('readonly', False), ('escape_denied', False),
     ('no_new_privileges', 0), ('caps', {}),
+    ('readonly_mount', False), ('readonly_open_errno', errno.EACCES),
     ('network_namespace', os.readlink('/proc/self/ns/net')),
     ('user_namespace', os.readlink('/proc/self/ns/user')),
 ])

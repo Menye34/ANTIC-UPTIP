@@ -10,6 +10,8 @@ import errno
 import json
 import os
 import subprocess
+import tempfile
+from pathlib import Path
 
 from .nmap_adapter import AdapterUnavailable, _no_new_privileges, verify_privileges
 from .nikto_network_boundary import NamespaceBoundary, ENV, TOOLS, trusted_tool
@@ -19,6 +21,15 @@ NET_RAW = 13
 
 # This fixed child program opens and closes sockets, never sends packets.
 PROBE = '''import ctypes,errno,json,os,socket
+def readonly_check(path):
+ mount_readonly=bool(os.statvfs(path).f_flag & os.ST_RDONLY)
+ failure=0
+ try:
+  fd=os.open(path,os.O_WRONLY);os.close(fd)
+ except OSError as error:
+  failure=error.errno
+ return {'readonly':mount_readonly and failure==errno.EROFS,
+         'readonly_mount':mount_readonly,'readonly_open_errno':failure}
 def permitted(family,kind,protocol=0):
  try:
   s=socket.socket(family,kind,protocol);s.close();return True
@@ -29,11 +40,7 @@ status=dict(line.split(':',1) for line in open('/proc/self/status') if ':' in li
 libc=ctypes.CDLL(None,use_errno=True)
 escaped=libc.setns(-1,0x40000000)
 escape_denied=escaped==-1 and ctypes.get_errno()==errno.EPERM
-readonly=False
-try:
- fd=os.open('/etc/hostname',os.O_WRONLY);os.close(fd)
-except OSError as error:
- readonly=error.errno==errno.EROFS
+readonly=readonly_check(os.environ['UPTIP_UDP_READONLY_PROBE'])
 print(json.dumps({
  'raw_udp':permitted(socket.AF_INET,socket.SOCK_RAW,socket.IPPROTO_UDP),
  'raw_icmp':permitted(socket.AF_INET,socket.SOCK_RAW,socket.IPPROTO_ICMP),
@@ -44,7 +51,7 @@ print(json.dumps({
  'unix':permitted(socket.AF_UNIX,socket.SOCK_STREAM),
  'caps':{k:int(status[k].strip(),16) for k in ('CapEff','CapPrm','CapInh','CapAmb','CapBnd')},
  'no_new_privileges':int(status['NoNewPrivs'].strip()),
- 'escape_denied':escape_denied,'readonly':readonly,
+ 'escape_denied':escape_denied,**readonly,
  'network_namespace':os.readlink('/proc/self/ns/net'),
  'user_namespace':os.readlink('/proc/self/ns/user')}))
 '''
@@ -151,18 +158,31 @@ def run_disconnected_probe():
     before = {name: os.readlink('/proc/self/ns/' + name) for name in ('net', 'user')}
     python = trusted_tool(TOOLS['python'])
     boundary = DisconnectedUdpProbeBoundary()
-    with boundary.restrict(None, None):
-        fds, child = boundary.launch_context(None)
-        result = subprocess.run([python, '-I', '-c', PROBE], pass_fds=fds,
-            preexec_fn=child, env=ENV, cwd='/', capture_output=True, timeout=10, check=True)
-        if len(result.stdout) > 4096:
-            raise AdapterUnavailable('udp_probe_output_invalid')
-        report = json.loads(result.stdout)
+    # A parent-owned, writable fixture avoids unmapped host-root ownership
+    # returning EACCES before the mount's EROFS protection can be tested.
+    with tempfile.TemporaryDirectory(prefix='uptip-udp-readonly-') as directory:
+        fixture = Path(directory) / 'probe'
+        fixture.write_bytes(b'uptip-readonly-probe')
+        fixture.chmod(0o600)
+        with fixture.open('r+b'):
+            pass  # Verify parent writability; no bytes are changed.
+        with boundary.restrict(None, None):
+            fds, child = boundary.launch_context(None)
+            result = subprocess.run([python, '-I', '-c', PROBE], pass_fds=fds,
+                preexec_fn=child, env={**ENV, 'UPTIP_UDP_READONLY_PROBE': str(fixture)},
+                cwd='/', capture_output=True, timeout=10, check=True)
+            if len(result.stdout) > 4096:
+                raise AdapterUnavailable('udp_probe_output_invalid')
+            report = json.loads(result.stdout)
+        if fixture.read_bytes() != b'uptip-readonly-probe':
+            raise AdapterUnavailable('udp_probe_readonly_fixture_changed')
     verify_privileges()
     if any(os.readlink('/proc/self/ns/' + name) != value for name, value in before.items()):
         raise AdapterUnavailable('udp_probe_parent_namespace_changed')
     if (report.get('caps') != {name: 1 << NET_RAW for name in ('CapEff','CapPrm','CapInh','CapAmb','CapBnd')}
             or report.get('no_new_privileges') != 1
+            or report.get('readonly_mount') is not True
+            or report.get('readonly_open_errno') != errno.EROFS
             or any(report.get(name) is not True for name in ('raw_udp','raw_icmp','udp','escape_denied','readonly'))
             or any(report.get(name) is not False for name in ('raw_tcp','packet','ipv6','unix'))
             or report.get('network_namespace') == before['net']
