@@ -21,7 +21,9 @@ from test_service_discovery import ServiceAdapter
 
 
 @pytest.fixture
-def queued(client, db, automatic):
+def queued(client, db, automatic, monkeypatch):
+    # This fixture characterizes receipts issued by the historical v3 release.
+    monkeypatch.setattr(policy, 'VERSION', 3)
     path, headers = automatic
     response = confirm(client, path, headers, get_review(client, path)['start_review'])
     assert response.status_code == 201, response.text
@@ -132,7 +134,7 @@ def test_diagnostics_command_needs_neither_database_nor_executable(monkeypatch, 
     execution_worker.main(['--diagnostics'])
     value = json.loads(capsys.readouterr().out)
     assert value == diagnostics()
-    assert [p['version'] for p in value['service_scheduling_policies']] == [1, 2, 3]
+    assert [p['version'] for p in value['service_scheduling_policies']] == [1, 2, 3, 4]
     assert set(value) == {'schema_version', 'worker_version', 'service_scheduling_current_version',
                           'service_scheduling_policies', 'dispatch_policies', 'policy_diagnostics_available'}
 

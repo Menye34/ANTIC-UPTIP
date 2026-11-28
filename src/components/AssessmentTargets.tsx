@@ -6,6 +6,7 @@ import {
   confirmAssessmentStart,
   AssessmentStartError,
   assessmentTestingPath,
+  formatTcpPorts,
 } from '../services/assessmentStart'
 import type { AssessmentReadiness, StartReceipt } from '../services/assessmentStart'
 import type { Target, BaselineAssignment } from '../services/targets'
@@ -515,12 +516,18 @@ export default function AssessmentTargets({ overview, csrfToken, onExpired, navi
           </p>
 
           <h3>Included activities</h3>
+          {readiness.start_review.eligible_activities.some(activity => activity.profile_id === 'service-discovery') && <p>
+            Service discovery performs active TCP connections and service detection on the ports listed below.
+            Confirmation queues this plan; execution requires the worker’s independent authorization and safety checks.
+          </p>}
           <ul>
             {readiness.start_review.eligible_activities.map(activity => (
               <li key={activity.target_id + ':' + activity.profile_id}>
                 {activity.tool || 'Security tool'} —{' '}
                 {activity.activity || activity.profile_id}
-                {activity.scheduling_preparation?.authorized_tcp_ports && <span> — {activity.scheduling_preparation.target_value}, TCP {activity.scheduling_preparation.authorized_tcp_ports.join(', ')}</span>}
+                {activity.scheduling_preparation?.authorized_tcp_ports && <span>
+                  {activity.version !== undefined && <> v{activity.version}</>} — {activity.scheduling_preparation.target_value}, TCP {formatTcpPorts(activity.scheduling_preparation.authorized_tcp_ports)}
+                </span>}
               </li>
             ))}
           </ul>

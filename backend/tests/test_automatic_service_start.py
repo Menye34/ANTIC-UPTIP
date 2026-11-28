@@ -44,10 +44,12 @@ def test_normal_start_prepares_fixed_ports_and_replay_without_port_input(client,
     assert review['confirmation_possible'] and review['mode'] == 'full'
     assert len(review['eligible_activities']) == 2 and review['excluded_activities'] == []
     service = review['eligible_activities'][1]['scheduling_preparation']
-    assert service['scheduling_policy']['version'] == 3
-    assert service['scheduling_policy']['baseline_tcp_ports'] == [80, 443, 3000, 5000, 8000, 8080, 8443, 8888]
-    assert service['plan']['ports'] == [80, 443, 3000, 5000, 8000, 8080, 8443, 8888]
-    assert service['plan']['arguments'][-2:] == ['-p', '80,443,3000,5000,8000,8080,8443,8888']
+    expected = list(service_policy.EXPANDED_BASELINE_PORTS)
+    assert service['scheduling_policy']['version'] == 4
+    assert service['scheduling_policy']['baseline_tcp_ports'] == expected
+    assert service['plan']['profile_version'] == 2
+    assert service['plan']['ports'] == expected
+    assert service['plan']['arguments'][-2:] == ['-p', ','.join(map(str, expected))]
     assert first['execution_authorized'] is False
     assert db.scalar(select(func.count()).select_from(ServiceDiscoveryConsent)) == 0
     key = str(uuid4())
@@ -118,7 +120,10 @@ def test_completed_service_without_http_evidence_never_invents_recommendations(c
     assert client.get(path + '/testing/recommendations').json()['recommendations'] == []
 
 
-def test_fixed_policy_rejects_other_ports_even_with_recomputed_fingerprint(client, automatic):
+def test_fixed_policy_rejects_other_ports_even_with_recomputed_fingerprint(client, automatic, monkeypatch):
+    # Preserve the v3 restriction as a historical policy test. New v4 supports
+    # other explicitly reviewed TCP ports; old receipts must not inherit it.
+    monkeypatch.setattr(service_policy, 'VERSION', 3)
     path, _ = automatic
     value = get_review(client, path)['start_review']['eligible_activities'][1]['scheduling_preparation']
     for ports in ([22], [80, 443, 8081], [8081], [443, 443]):
@@ -136,7 +141,7 @@ def test_fixed_policy_rejects_other_ports_even_with_recomputed_fingerprint(clien
     assert not service_policy.validate(bad)
 
 
-@pytest.mark.parametrize('ports,expected', [([443], [443]), ([80], [80]), ([22], [])])
+@pytest.mark.parametrize('ports,expected', [([443], [443]), ([80], [80]), ([22], [22])])
 def test_existing_narrow_scope_is_not_broadened(client, db, automatic, ports, expected):
     path, headers = automatic
     revision = client.get(path + '/scope').json()['revision']

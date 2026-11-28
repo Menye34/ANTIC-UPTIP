@@ -1,4 +1,4 @@
-"""Bounded original evidence storage and host-discovery-only processing."""
+"""Bounded original evidence storage and explicitly registered Nmap processing."""
 from datetime import datetime, timezone
 from hashlib import sha256
 import os
@@ -75,14 +75,14 @@ def parse_discovery(content, target):
     return {'address': target, 'status': state}
 
 
-def parse_services(content, target, ports):
+def parse_services(content, target, ports, *, profile_version=1):
     """Only complete, explicitly probed TCP service identifications are facts.
 
     Version NSE output is retained in original XML, never promoted to an
     observation. Port numbers/table guesses do not establish an HTTP service.
     """
-    from .nmap_service_profile import plan
-    plan(target, ports)
+    from .nmap_profiles import service_profile
+    service_profile(profile_version).plan(target, ports)
     if len(content) > MAX_OUTPUT:
         raise ValueError('evidence_limit_exceeded')
     if content.count(b'<!DOCTYPE nmaprun>') == 1:
@@ -211,9 +211,9 @@ def process(db, attempt, source, content):
             or source.assessment_id != attempt.assessment_id or source.target_id != attempt.target_id
             or source.tool != 'Nmap' or source.format != 'nmap-xml'):
         raise ValueError('evidence_provenance_mismatch')
-    service = attempt.profile_id == 'service-discovery'
-    processor = 'nmap-service-discovery' if service else 'nmap-host-discovery'
-    version = '1' if service else '2'
+    from .nmap_profiles import resolve
+    profile = resolve(attempt.profile_id, attempt.profile_version)
+    processor, version = profile.processor, profile.processor_version
     prior = db.scalar(select(ResultProcessingOutcome).where(
         ResultProcessingOutcome.evidence_id == source.id,
         ResultProcessingOutcome.processor == processor,
@@ -232,13 +232,7 @@ def process(db, attempt, source, content):
     try:
         if sha256(content).hexdigest() != source.content_hash or source.is_partial:
             raise ValueError('partial_or_invalid_evidence')
-        if service:
-            from .nmap_service_profile import validate_plan
-            if not validate_plan(attempt.parameters):
-                raise ValueError('invalid_service_plan')
-            results = parse_services(content, attempt.parameters['target'], attempt.parameters['ports'])
-        else:
-            results = [parse_discovery(content, attempt.parameters['target'])]
+        results = profile.observations(content, attempt.parameters)
     except ValueError as exc:
         row.status = 'Failed'
         row.error_code = str(exc)
@@ -251,7 +245,7 @@ def process(db, attempt, source, content):
             if existing is None:
                 db.add(SecurityObservation(processing_id=row.id, evidence_id=source.id,
                     attempt_id=attempt.id, request_id=attempt.request_id, assessment_id=attempt.assessment_id,
-                    target_id=attempt.target_id, observation_type='service_discovery' if service else 'host_discovery', data=result,
+                    target_id=attempt.target_id, observation_type=profile.observation_type, data=result,
                     deduplication_key=key, collected_at=source.collected_at,
                     processed_at=datetime.now(timezone.utc), is_partial=False))
                 db.flush()

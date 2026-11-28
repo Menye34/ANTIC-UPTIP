@@ -2,6 +2,7 @@
 from . import service_start_preparation
 from .dispatch_policy import authority as host_authority
 from .nmap_service_profile import authority as service_authority
+from .nmap_tcp_service_profile import authority as expanded_service_authority
 
 
 def diagnostics():
@@ -17,7 +18,8 @@ def diagnostics():
         result.update(
             service_scheduling_policies=[identity(service_start_preparation.policy(version))
                 for version in service_start_preparation.SUPPORTED_VERSIONS],
-            dispatch_policies=[identity(host_authority()), identity(service_authority())],
+            dispatch_policies=[identity(host_authority()), identity(service_authority()),
+                               identity(expanded_service_authority())],
             policy_diagnostics_available=True,
         )
     except (ValueError, KeyError, TypeError):

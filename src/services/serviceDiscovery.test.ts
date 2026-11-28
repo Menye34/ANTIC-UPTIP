@@ -42,3 +42,34 @@ it('does not turn absent or invalid readback into success',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>reply({assessment_id:'other',receipt})))
   await expect(getServiceDiscoveryReceipt('assessment','target',[80,443],'key',new AbortController().signal)).rejects.toThrow()
 })
+
+it('supports expanded ports only with an explicit v2 selection', () => {
+  const text = Array.from({ length: 1024 }, (_, i) => i + 1).join(',')
+  expect(parseServicePorts(text)).toBeNull()
+  expect(parseServicePorts(text, 2)).toHaveLength(1024)
+  expect(parseServicePorts(text + ',1025', 2)).toBeNull()
+  expect(parseServicePorts('22,22', 2)).toBeNull()
+  expect(parseServicePorts('1-1024', 2)).toBeNull()
+})
+
+it('binds expanded scheduling and readback to profile v2', async () => {
+  const ports = Array.from({ length: 32 }, (_, i) => i + 1)
+  const expanded = { ...receipt, ports, profile_id: 'service-discovery', profile_version: 2 }
+  const fetcher = vi.fn(async () => reply(expanded))
+  vi.stubGlobal('fetch', fetcher)
+  expect(await scheduleServiceDiscovery('assessment', 'target', ports, 'csrf', 'key',
+    new AbortController().signal, 2)).toEqual(expanded)
+  const [, options] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
+  expect(JSON.parse(options.body as string)).toMatchObject({ profile_version: 2, ports, confirmed: true })
+  fetcher.mockImplementation(async () => reply({ assessment_id: 'assessment', receipt: expanded }))
+  expect(await getServiceDiscoveryReceipt('assessment', 'target', ports, 'key',
+    new AbortController().signal, 2)).toEqual(expanded)
+})
+
+it.each([undefined, 1])('does not accept an unverifiable v2 receipt with version %s', async version => {
+  const fetcher = vi.fn(async () => reply({ ...receipt, profile_id: 'service-discovery', profile_version: version }))
+  vi.stubGlobal('fetch', fetcher)
+  await expect(scheduleServiceDiscovery('assessment', 'target', [80, 443], 'csrf', 'key',
+    new AbortController().signal, 2)).rejects.toBeInstanceOf(ServiceDiscoveryOutcomeUncertainError)
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})

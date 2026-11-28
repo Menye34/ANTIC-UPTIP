@@ -316,3 +316,24 @@ it('shows the exact authorized service target and ports in the existing Start co
   expect(screen.getByText('Service Discovery', { exact: false, selector: 'li' })).toBeVisible()
   expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/start'))).toBe(false)
 })
+
+it('reviews the expanded profile through Start without a separate scheduling action', async () => {
+  const service = { target_id: 'target', profile_id: 'service-discovery', version: 2,
+    tool: 'Nmap', activity: 'Service Discovery', scheduling_preparation: {
+      target_value: '192.0.2.1', authorized_tcp_ports: [
+        ...Array.from({ length: 1000 }, (_, i) => i + 1), 3000, 5000, 8000, 8080, 8443, 8888],
+    } }
+  const review = { ...startReview, eligible_activities: [eligible, service] }
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith('/readiness')
+    ? response(readinessResponse(review)) : response(targetList()))
+  vi.stubGlobal('fetch', fetcher)
+  render(<AssessmentTargets overview={'/analyst/assessments/' + id} csrfToken="csrf" onExpired={vi.fn()} />)
+  const start = await screen.findByRole('button', { name: 'Start Assessment' })
+  await waitFor(() => expect(start).toBeEnabled())
+  fireEvent.click(start)
+  expect(await screen.findByText(/192\.0\.2\.1, TCP 1–1000, 3000, 5000, 8000, 8080, 8443, 8888/)).toBeVisible()
+  expect(screen.getByText(/Service Discovery/, { selector: 'li' })).toHaveTextContent('v2')
+  expect(screen.getByText(/active TCP connections and service detection/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Schedule Service Discovery' })).not.toBeInTheDocument()
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/start'))).toBe(false)
+})

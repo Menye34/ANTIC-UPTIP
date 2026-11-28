@@ -75,7 +75,7 @@ def queue_scoped_service(db, authorization, activity, requests):
     prep = activity.get('scheduling_preparation')
     if (not validate(prep) or activity.get('status') != 'resolved'
             or activity.get('tool') != 'Nmap' or activity.get('activity') != 'Service Discovery'
-            or activity.get('version') != 1 or activity.get('profile_digest') != prep['profile_digest']
+            or activity.get('version') != prep['plan']['profile_version'] or activity.get('profile_digest') != prep['profile_digest']
             or prep['assessment_id'] != str(authorization.assessment_id)
             or prep['target_id'] != activity['target_id']
             or prep['evaluation_id'] != activity['evaluation_id']
@@ -89,7 +89,7 @@ def queue_scoped_service(db, authorization, activity, requests):
     if ports != prep['authorized_tcp_ports']:
         raise ValueError('Authorized ports changed')
     db.flush()
-    current = preparation(db, host, ports)
+    current = preparation(db, host, ports, profile_version=prep['plan']['profile_version'])
     if current['plan'] != prep['plan']:
         raise ValueError('Reviewed service plan changed')
     now = authorization.confirmed_at.astimezone(timezone.utc)
@@ -100,7 +100,7 @@ def queue_scoped_service(db, authorization, activity, requests):
     digest = fingerprint(snapshot)
     row = BaselineExecutionRequest(id=uuid4(), assessment_id=authorization.assessment_id,
         authorization_id=authorization.id, target_id=host.target_id,
-        profile_id='service-discovery', profile_version=1, tool='Nmap', activity='Service Discovery',
+        profile_id='service-discovery', profile_version=prep['plan']['profile_version'], tool='Nmap', activity='Service Discovery',
         status='Queued', authorized_activity={'target_value': prep['target_value'],
             'service_consent_digest': digest, 'scheduling_preparation': {
                 'plan': current['plan'], 'parameter_digest': current['plan']['parameter_digest']}})

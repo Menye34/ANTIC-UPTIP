@@ -3,12 +3,28 @@ export type StartMode = 'full' | 'partial'
 export interface StartActivity {
   target_id: string
   profile_id: string
+  version?: number
   scheduling_preparation?: { authorized_tcp_ports?: number[]; target_value?: string }
   activity?: string
   tool?: string
   exclusion_code?: string
   reason?: string
   policy?: { reason_code: string; reason: string }
+}
+
+// Exact compression, not a sample: gaps and high ports remain visible.
+export function formatTcpPorts(ports: number[]): string {
+  if (!Array.isArray(ports) || !ports.length || ports.some(port =>
+    !Number.isInteger(port) || port < 1 || port > 65535) || new Set(ports).size !== ports.length) return 'Unavailable'
+  const sorted = [...ports].sort((a, b) => a - b)
+  const groups: string[] = []
+  for (let i = 0; i < sorted.length; i++) {
+    const first = sorted[i]
+    let last = first
+    while (i + 1 < sorted.length && sorted[i + 1] === last + 1) last = sorted[++i]
+    groups.push(last === first ? String(first) : last === first + 1 ? `${first}, ${last}` : `${first}–${last}`)
+  }
+  return groups.join(', ')
 }
 
 export interface StartExcludedTarget {

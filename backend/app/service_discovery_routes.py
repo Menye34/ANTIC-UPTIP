@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import hmac
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictBool
+from pydantic import BaseModel, ConfigDict, StrictInt, StrictBool, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from .assessment_routes import analyst
@@ -15,7 +15,7 @@ from .models import (Assessment, AssessmentStartAuthorization, BaselineExecution
 from .routes import trusted_origin
 from .security import session_csrf
 from .service_discovery import preparation
-from .nmap_service_profile import canonical_ports
+from .nmap_profiles import service_profile
 
 router = APIRouter(prefix='/api/v1/assessments/{assessment_id}/testing')
 
@@ -23,7 +23,8 @@ router = APIRouter(prefix='/api/v1/assessments/{assessment_id}/testing')
 class ConfirmService(BaseModel):
     model_config = ConfigDict(extra='forbid')
     target_id: UUID
-    ports: list[StrictInt]
+    ports: list[StrictInt] = Field(min_length=1, max_length=1024)
+    profile_version: StrictInt = Field(default=1, ge=1, le=2)
     confirmed: StrictBool
 
 
@@ -46,6 +47,8 @@ def guard(request, db, assessment_id, user):
 def receipt(row):
     return {'execution_id': row.request_id, 'assessment_id': row.assessment_id,
             'target_id': row.target_id, 'consent_digest': row.digest,
+            'profile_id': 'service-discovery',
+            'profile_version': row.snapshot['preparation']['plan']['profile_version'],
             'ports': row.snapshot['preparation']['plan']['ports'],
             'expires_at': row.expires_at.astimezone(timezone.utc), 'status': 'Queued', 'execution_authorized': False}
 
@@ -59,14 +62,16 @@ def schedule(assessment_id: UUID, body: ConfirmService, request: Request, respon
         if body.confirmed is not True:
             raise HTTPException(422, 'explicit_confirmation_required')
         try:
-            ports = canonical_ports(body.ports)
+            ports = service_profile(body.profile_version).canonical_ports(body.ports)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         prior = db.scalar(select(ServiceDiscoveryConsent).where(
             ServiceDiscoveryConsent.assessment_id == assessment_id,
             ServiceDiscoveryConsent.idempotency_key == idempotency_key))
         if prior is not None:
-            if prior.target_id != body.target_id or prior.snapshot['preparation']['plan']['ports'] != ports:
+            previous = prior.snapshot['preparation']['plan']
+            if (prior.target_id != body.target_id or previous['ports'] != ports
+                    or previous['profile_version'] != body.profile_version):
                 raise HTTPException(409, 'idempotency_conflict')
             response.status_code = 200
             result = receipt(prior)
@@ -87,7 +92,7 @@ def schedule(assessment_id: UUID, body: ConfirmService, request: Request, respon
                 BaselineExecutionRequest.profile_id == 'service-discovery')):
             raise HTTPException(409, 'service_discovery_already_scheduled')
         try:
-            prep = preparation(db, host, ports)
+            prep = preparation(db, host, ports, profile_version=body.profile_version)
         except (ValueError, KeyError, TypeError) as exc:
             raise HTTPException(409, 'service_preparation_unavailable') from exc
         created = datetime.now(timezone.utc)
@@ -97,7 +102,7 @@ def schedule(assessment_id: UUID, body: ConfirmService, request: Request, respon
         digest = fingerprint(snapshot)
         queued = BaselineExecutionRequest(id=uuid4(), assessment_id=assessment_id,
             authorization_id=auth.id, target_id=body.target_id,
-            profile_id='service-discovery', profile_version=1, tool='Nmap', activity='Service Discovery',
+            profile_id='service-discovery', profile_version=body.profile_version, tool='Nmap', activity='Service Discovery',
             status='Queued', authorized_activity={'target_value': prep['plan']['target'],
                 'service_consent_digest': digest, 'scheduling_preparation': {
                     'plan': prep['plan'], 'parameter_digest': prep['plan']['parameter_digest']}})

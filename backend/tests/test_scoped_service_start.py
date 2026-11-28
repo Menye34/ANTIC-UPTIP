@@ -143,11 +143,11 @@ def test_scope_ports_readback_audit_and_clear(client, db, prepared):
         json={'revision': scope['revision'], 'value': entry['value'], 'tcp_ports': []}).status_code == 200
     review = get_review(client, path)['start_review']
     assert [a['profile_id'] for a in review['eligible_activities']] == ['network-discovery', 'service-discovery']
-    # Clearing a legacy restriction restores the current, reviewed v3 fixed set;
-    # it does not retain an implicit v2-only port boundary.
+    # Clearing a restriction restores the current reviewed v4 default.
     service = review['eligible_activities'][1]['scheduling_preparation']
-    assert service['scheduling_policy']['version'] == 3
-    assert service['authorized_tcp_ports'] == [80, 443, 3000, 5000, 8000, 8080, 8443, 8888]
+    from app.service_start_preparation import EXPANDED_BASELINE_PORTS
+    assert service['scheduling_policy']['version'] == 4
+    assert service['authorized_tcp_ports'] == list(EXPANDED_BASELINE_PORTS)
 
 
 def test_scope_port_history_refuses_downgrade(scheduling_concurrency, monkeypatch):

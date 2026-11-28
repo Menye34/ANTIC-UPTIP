@@ -146,7 +146,8 @@ class ServiceAdapter:
     calls=0
     def verify(self):pass
     def run(self,candidate,*,safe,launched,launch_guard):
-        assert validate_plan(candidate)
+        from app.nmap_profiles import validate_plan as registered_plan
+        assert registered_plan(candidate)
         with launch_guard():
             assert safe();launched('synthetic-service:123:456')
         assert safe();self.calls+=1
