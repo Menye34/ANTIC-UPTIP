@@ -174,3 +174,93 @@ seccomp tests passed. Python compilation and Git whitespace checks passed.
 Frontend tests/build were not rerun: this correction changes no frontend files.
 Full Kali Java 25/ZAP acceptance and local HTTP fixtures remain outstanding;
 this bundle is a compatibility candidate, not production activation approval.
+
+## Intermittent startup: readiness deadline and causal diagnostics
+
+After commit 44707c7, Kali reported both failed and successful disconnected
+startups, followed by two passing local HTTP cases (normal and redirect).
+The PostgreSQL-backed integration/compatibility run then passed all 53 tests
+on the marked disposable database at 0036, and 17 frontend tests plus the
+production build passed. These are user-reported acceptance results, not tests
+executed in Codex. They do not establish repeatable startup or explain the
+remaining permission warnings.
+
+Two implementation defects are confirmed independently of that environment:
+
+- Readiness used 100 polling iterations with 250 ms sleeps: approximately 25
+  seconds when connections are immediately refused, but longer when calls block.
+  This is an inconsistent startup budget inside the existing 150-second workflow
+  and 180-second outer supervisor limit.
+- Any permission-error token in the startup log became the primary failure
+  reason, even if Java remained running and polling simply exhausted its budget.
+  A log warning is not proof of the terminal cause.
+
+The correction uses an explicit monotonic 60-second readiness deadline, clips
+connection timeouts and sleeps to the remaining readiness budget, and retains
+both the 150-second workflow and 180-second supervisor limits. It leaves time
+for the request, passive processing, reporting and shutdown. It retries only
+startup transport failures; wrong versions, malformed/unauthorized API replies
+and early Java exits fail closed. It does not retry assessment execution or
+reuse a prior job. An unusually slow/trickling API response can still be stopped
+by the unchanged outer supervisor deadline.
+
+Diagnostics now report the actual readiness failure (`startup_timeout`,
+`java_exited`, `version_mismatch`, `api_response_invalid`, or `runtime_deadline`)
+separately from allowlisted log `failure_flags`. Fixed transport categories,
+HTTP status, elapsed milliseconds and readiness attempts are available, without
+exception text, keys, arguments or logs. A permission warning can therefore
+remain visible without being mistaken for a proven cause.
+
+This is a tested correction to readiness behavior and diagnostic precision,
+not proof that the historical Kali failures were all timing-related. The exact
+operation behind the intermittent NioServerSocketChannel permission warning
+remains unconfirmed. No socket/firewall/resource restrictions are relaxed by
+this correction; no policy, migration, systemd or frontend changes are included.
+The immutable ZAP v1 execution gate remains disabled.
+
+After importing, run three sequential disconnected startups explicitly:
+
+```bash
+cd ~/ANTIC_Project/UPTIP/frontend
+setpriv --inh-caps=-all --ambient-caps=-all --no-new-privs \
+  env PYTHONPATH=backend UPTIP_ZAP_CONTAINMENT_TEST=1 \
+  UPTIP_ZAP_REPEAT_STARTUP_TEST=1 \
+  .venv/bin/python -m pytest -q -ra -s --tb=short \
+  backend/tests/test_zap_kali_acceptance.py \
+  -k repeated_disconnected_startup
+```
+
+No target or database is contacted. Each startup uses a new private workspace
+and namespace, verifies version/shutdown, and checks cleanup. Any failure prints
+only sanitized diagnostic fields. Then rerun the two explicitly authorized local
+HTTP fixture tests above. Passing three runs is useful acceptance evidence,
+not a statistical guarantee; retain the disabled gate if failures recur.
+
+Codex verification for the readiness correction:
+
+```bash
+PYTHONPATH=backend python -m pytest -q -ra \
+  backend/tests/test_zap_readiness.py \
+  backend/tests/test_zap_runtime_compatibility.py \
+  backend/tests/test_zap_integration.py \
+  backend/tests/test_zap_kali_acceptance.py \
+  backend/tests/test_nikto_network_boundary.py \
+  backend/tests/test_nikto_adapter.py \
+  backend/tests/test_nmap_adapter_v2.py \
+  backend/tests/test_recommended_test_consumer.py \
+  backend/tests/test_recommended_test_results.py \
+  backend/tests/test_nmap_profiles.py \
+  backend/tests/test_nmap_dispatch_authorization.py \
+  backend/tests/test_nmap_plan_revalidation.py \
+  backend/tests/test_nmap_execution_binding.py
+```
+
+144 passed, 17 skipped, one Starlette/httpx deprecation warning. Skips: three
+PostgreSQL integration cases, five explicit Kali ZAP cases (including the new
+three-startup test), and nine explicit Kali Nikto containment cases. The ten
+new deterministic readiness tests use simulated time and no real waits/scans.
+Java 21 NIO and native seccomp regressions passed. Python compilation and Git
+whitespace checks passed; all 40 supplied pending source files were preserved
+byte-for-byte and excluded from this commit. No frontend files changed, so
+frontend tests/build were not repeated for this backend-only correction.
+Kali Java 25/ZAP repeat-startup acceptance remains outstanding.

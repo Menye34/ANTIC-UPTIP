@@ -7,20 +7,27 @@ disabled. No spider, active scan, browser, script or add-on installation API.
 PROGRAM = r'''
 import hashlib,http.client,json,os,secrets,stat,subprocess,sys,time,urllib.parse
 c=CONFIG;key=secrets.token_hex(32);process=None;diagnostic=None;stage='java_start'
-base='127.0.0.1';deadline=time.monotonic()+150
+base='127.0.0.1';started=time.monotonic();deadline=started+150
+ready_deadline=min(started+60,deadline-30)
+ready_attempts=0;api_error=None;api_status=None
 limits=5*1024*1024
 
-def call(component,kind,action,values=None):
- if time.monotonic()>=deadline:raise RuntimeError('deadline')
+class RuntimeFailure(Exception):pass
+
+def call(component,kind,action,values=None,*,until=None):
+ global api_error,api_status
+ remaining=min(deadline,until if until is not None else deadline)-time.monotonic()
+ if remaining<=0:raise RuntimeFailure('runtime_deadline')
  data=urllib.parse.urlencode({'apikey':key,**(values or {})}).encode()
- connection=http.client.HTTPConnection(base,8097,timeout=10)
+ connection=http.client.HTTPConnection(base,8097,timeout=min(10,remaining))
  try:
   connection.request('POST','/JSON/'+component+'/'+kind+'/'+action+'/',body=data,
                      headers={'Content-Type':'application/x-www-form-urlencoded'})
-  response=connection.getresponse();content=response.read(limits+1)
-  if response.status!=200 or len(content)>limits:raise RuntimeError('api_response')
-  value=json.loads(content)
-  if not isinstance(value,dict) or 'code' in value:raise RuntimeError('api_response')
+  response=connection.getresponse();api_status=response.status;content=response.read(limits+1)
+  if response.status!=200 or len(content)>limits:raise RuntimeFailure('api_response_invalid')
+  try:value=json.loads(content)
+  except (ValueError,UnicodeError):raise RuntimeFailure('api_response_invalid') from None
+  if not isinstance(value,dict) or 'code' in value:raise RuntimeFailure('api_response_invalid')
   return value
  finally:connection.close()
 
@@ -41,15 +48,19 @@ try:
                           stderr=diagnostic,env=c['environment'],cwd='/')
  stage='api_ready'
  ready=False
- for _ in range(100):
-  if process.poll() is not None:raise RuntimeError('startup')
+ while time.monotonic()<ready_deadline:
+  if process.poll() is not None:raise RuntimeFailure('java_exited')
+  ready_attempts+=1
   try:
-   version=call('core','view','version')
+   version=call('core','view','version',until=ready_deadline)
    if version.get('version')!='2.17.0':
-    stage='version';raise RuntimeError('version')
+    stage='version';raise RuntimeFailure('version_mismatch')
    ready=True;break
-  except (ConnectionError,OSError,http.client.HTTPException):time.sleep(.25)
- if not ready:raise RuntimeError('startup_timeout')
+  except (ConnectionError,OSError,http.client.HTTPException) as error:
+   api_error=('connection_refused' if isinstance(error,ConnectionRefusedError) else
+              'timeout' if isinstance(error,TimeoutError) else 'transport_error')
+   time.sleep(min(.25,max(0,ready_deadline-time.monotonic())))
+ if not ready:raise RuntimeFailure('startup_timeout')
  if c['version_probe']:
   print('UPTIP ZAP version 2.17.0',flush=True)
  else:
@@ -97,7 +108,7 @@ try:
    'parameter_digest':plan['parameter_digest'],'request_url':url,'method':'GET',
    'response_status':status,'redirects_followed':False,'passive_queue_drained':True,
    'report_sha256':hashlib.sha256(report).hexdigest()}),file=sys.stderr,flush=True)
-except BaseException:
+except BaseException as error:
  # Fixed diagnostic only: API keys, response bodies and Java argv never logged.
  reason='runtime_unverified'
  # Both Java streams stay in private RAM. Only fixed classifications leave it.
@@ -108,8 +119,11 @@ except BaseException:
   (b'permission denied','runtime_permission_denied'),(b'operation not permitted','runtime_permission_denied'),
   (b'read-only file system','unexpected_workspace_write'),(b'no space left on device','workspace_limit')]:
   if token in raw and code not in flags:flags.append(code)
- if flags:reason=flags[0]
- print(json.dumps({'stage':stage,'reason':reason,'java_exit':process.poll() if process else None,'failure_flags':flags}),file=sys.stderr,flush=True)
+ if isinstance(error,RuntimeFailure):reason=str(error)
+ elif flags:reason=flags[0]
+ print(json.dumps({'stage':stage,'reason':reason,'java_exit':process.poll() if process else None,
+  'failure_flags':flags,'elapsed_ms':int((time.monotonic()-started)*1000),
+  'ready_attempts':ready_attempts,'api_error':api_error,'api_status':api_status}),file=sys.stderr,flush=True)
  raise SystemExit(1)
 finally:
  if process is not None and process.poll() is None:

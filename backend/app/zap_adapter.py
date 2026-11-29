@@ -18,7 +18,8 @@ class ZapRuntimeUnavailable(AdapterUnavailable):
             value=json.loads(outcome.stderr) if len(outcome.stderr)<=4096 else {}
             if (isinstance(value,dict) and value.get('stage') in ('java_start','api_ready','version','request','passive_wait','report','report_read','shutdown')
                     and value.get('reason') in ('runtime_unverified','jvm_memory_limit','jvm_option_unsupported',
-                        'runtime_permission_denied','unexpected_workspace_write','workspace_limit')
+                        'runtime_permission_denied','unexpected_workspace_write','workspace_limit',
+                        'startup_timeout','java_exited','version_mismatch','runtime_deadline','api_response_invalid')
                     and (value.get('java_exit') is None or type(value.get('java_exit')) is int)):
                 diagnostic={key:value.get(key) for key in diagnostic}
                 flags=value.get('failure_flags')
@@ -26,6 +27,13 @@ class ZapRuntimeUnavailable(AdapterUnavailable):
                         ('jvm_memory_limit','jvm_option_unsupported','runtime_permission_denied',
                          'unexpected_workspace_write','workspace_limit') for flag in flags)):
                     diagnostic['failure_flags']=list(dict.fromkeys(flags))
+                for key in ('elapsed_ms','ready_attempts'):
+                    if type(value.get(key)) is int and 0<=value[key]<=1000000:
+                        diagnostic[key]=value[key]
+                if value.get('api_error') in (None,'connection_refused','timeout','transport_error'):
+                    diagnostic['api_error']=value.get('api_error')
+                if value.get('api_status') is None or (type(value.get('api_status')) is int and 100<=value['api_status']<=599):
+                    diagnostic['api_status']=value.get('api_status')
         except (ValueError,TypeError):pass
         self.diagnostic=diagnostic
         super().__init__('zap_runtime_unverified')

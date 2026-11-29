@@ -119,7 +119,8 @@ def test_diagnostic_flags_accept_only_fixed_codes():
     from app.zap_adapter import ZapRuntimeUnavailable
     value = dict(stage='api_ready', reason='runtime_permission_denied', java_exit=1,
                  failure_flags=['jvm_memory_limit', 'runtime_permission_denied'])
-    assert ZapRuntimeUnavailable(SimpleNamespace(stderr=json.dumps(value).encode())).diagnostic == value
+    diagnostic=ZapRuntimeUnavailable(SimpleNamespace(stderr=json.dumps(value).encode())).diagnostic
+    assert all(diagnostic[k]==v for k,v in value.items())
     value['failure_flags'] = ['PRIVATE HELPER OUTPUT']
     result = ZapRuntimeUnavailable(SimpleNamespace(stderr=json.dumps(value).encode())).diagnostic
     assert 'failure_flags' not in result

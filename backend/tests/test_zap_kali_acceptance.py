@@ -7,7 +7,7 @@ from hashlib import file_digest
 import pytest
 from app.nmap_adapter import verify_privileges
 from app.nikto_network_boundary import TOOLS,ENV,trusted_tool
-from app.zap_adapter import ZapAdapter,ZapConfig,installation_digest
+from app.zap_adapter import ZapAdapter,ZapConfig,installation_digest,ZapRuntimeUnavailable
 from app.zap_network_boundary import ZapNetworkBoundary
 from app import zap_profile
 
@@ -74,6 +74,22 @@ def test_kali_zap_disconnected_startup_version_and_shutdown():
     assert not adapter.boundary.enforced and adapter.boundary.workspace is None
     assert zap_profile.authority()['execution_enabled'] is False
     print(json.dumps({'zap_disconnected_runtime':'passed','version':'2.17.0','production_activation_changed':False}))
+
+
+def test_kali_zap_repeated_disconnected_startup():
+    opt_in()
+    if os.environ.get('UPTIP_ZAP_REPEAT_STARTUP_TEST')!='1':
+        pytest.skip('Additional opt-in for three sequential disconnected ZAP startups required')
+    for attempt in range(1,4):
+        boundary=ZapNetworkBoundary();adapter=ZapAdapter(config(),boundary=boundary)
+        try:
+            adapter.verify()
+        except ZapRuntimeUnavailable as error:
+            pytest.fail(json.dumps({'attempt':attempt,'diagnostic':error.diagnostic,
+                'boundary_active':boundary.enforced,'workspace_released':boundary.workspace is None}),pytrace=False)
+        assert not boundary.enforced and boundary.workspace is None
+        print(json.dumps({'disconnected_startup_attempt':attempt,'result':'passed'}),flush=True)
+    assert zap_profile.authority()['execution_enabled'] is False
 
 
 @pytest.mark.parametrize('redirect',[False,True])

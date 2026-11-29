@@ -333,8 +333,10 @@ def test_java_failure_diagnostics_never_expose_private_helper_output(monkeypatch
                 'java':'/trusted/java','jar':'/trusted/zap.jar','install':'/trusted/zap',
                 'workspace':str(tmp_path),'version_probe':True,'plan':None,'environment':{}}})
     assert exited.value.code==1
-    assert json.loads(stderr.getvalue())=={'stage':'api_ready','reason':flags[0],'java_exit':1,
-                                          'failure_flags':flags}
+    value=json.loads(stderr.getvalue())
+    assert value['stage']=='api_ready' and value['reason']=='java_exited'
+    assert value['java_exit']==1 and value['failure_flags']==flags
+    assert value['ready_attempts']==0 and value['elapsed_ms']>=0
     assert 'PRIVATE' not in stderr.getvalue()
 
 
