@@ -47,17 +47,18 @@ def preparation(db, assessment_id, actor_id, recommendation_id, *, lock=True):
     if ports and item['port'] not in ports: raise StartUnavailable('recommended_port_out_of_scope')
     from .models import BaselineToolState
     tool_name = profile.POLICY['tool']
-    required_capability = 'http-server-assessment' if tool_name == 'Nikto' else 'tcp-service-discovery'
+    required_capability = profile.POLICY['capability']
     tool = db.scalar(coordinated(select(BaselineToolState).where(BaselineToolState.tool == tool_name), read=True)
                      .execution_options(populate_existing=True))
     if tool is None or tool.state != 'enabled' or required_capability not in tool.capabilities:
-        raise StartUnavailable('nikto_tool_unavailable' if tool_name == 'Nikto' else 'nmap_dns_tool_unavailable')
+        raise StartUnavailable('zap_tool_unavailable' if tool_name == 'OWASP ZAP' else
+                               'nikto_tool_unavailable' if tool_name == 'Nikto' else 'nmap_dns_tool_unavailable')
     from .nikto_network_boundary import rules, dns_rules
     try:
         selected = profile.activation()
         candidate = (profile.plan(item['target'], item['port'], item['service'], version=selected['policy']['version'])
                      if tool_name == 'Nikto' else profile.plan(item['target'], item['port'], item['service']))
-        (rules if tool_name == 'Nikto' else dns_rules)(candidate['target'], candidate['port'])
+        (dns_rules if tool_name == 'Nmap' else rules)(candidate['target'], candidate['port'])
     except ValueError as exc:
         code = str(exc) if str(exc) in ('nikto_policy_activation_invalid','nikto_profile_integrity_invalid','nikto_policy_version_unsupported') else 'recommended_endpoint_unsupported'
         raise StartUnavailable(code) from None
@@ -74,7 +75,7 @@ def preparation(db, assessment_id, actor_id, recommendation_id, *, lock=True):
              'tool_revision': tool.revision,
              'observation_id': str(item['source_observation_id']), 'evidence_id': str(item['source_evidence_id']),
              'plan': candidate}
-    if selected['policy']['version'] == 2 or tool_name == 'Nmap':
+    if selected['policy']['version'] == 2 or tool_name in ('Nmap','OWASP ZAP'):
         facts['dispatch_activation'] = {'policy_id': selected['policy']['id'], 'version': selected['policy']['version'],
             'digest': selected['policy']['digest']}
     return facts

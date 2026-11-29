@@ -78,7 +78,7 @@ def setup_failure(stage, exc, process=None):
     if not isinstance(raw, bytes): raw = b''
     if b'setgroups failed' in raw:
         reason = 'nsenter_setgroups_denied'
-    for holder_stage in ('architecture','mount_private','mount_readonly','dumpability'):
+    for holder_stage in ('architecture','mount_private','mount_readonly','dumpability','zap_workspace'):
         token = ('uptip_holder_failure stage='+holder_stage+' errno=').encode()
         if token in raw:
             reason = 'holder_'+holder_stage+'_failed'
@@ -175,6 +175,9 @@ class NamespaceBoundary:
     def firewall_rules(self, target, port):
         return rules(target, port)
 
+    def holder_program(self):
+        return HOLDER
+
     @contextmanager
     def restrict(self, target, port):
         if self._holder is not None or self._poisoned:
@@ -186,7 +189,7 @@ class NamespaceBoundary:
                 tools = {key: trusted_tool(value) for key, value in TOOLS.items()}
                 stage = 'holder_start'
                 self._holder = subprocess.Popen([tools['unshare'], '--user', '--map-root-user', '--net', '--mount',
-                    tools['python'], '-I', '-c', HOLDER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    tools['python'], '-I', '-c', self.holder_program()], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, env=ENV, start_new_session=True, preexec_fn=_no_new_privileges)
                 stage = 'holder_ready'
                 pid_text = read_ready(self._holder.stdout.fileno(), self._holder).strip()

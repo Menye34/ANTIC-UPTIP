@@ -41,6 +41,11 @@ def test_distinct_server_and_application_objectives_not_fixed_http_mapping():
     for item in values:
         assert len(item['explanation']) == 1
         assert item['reason'] == item['explanation'][0]
+        if item['proposed_test']['id'] == 'http-response-passive-assessment':
+            assert item['proposed_test']['profile_id'] == 'zap-http-passive'
+            assert 'passively analyze' in item['reason']
+            assert item['source_observation_id'] == server.id
+            continue
         assert item['proposed_test']['profile_id'] is None
         if item['suggested_tool'] == 'Nikto':
             assert item['reason'] == (
@@ -68,10 +73,13 @@ def test_web_application_requires_explicit_valid_evidence(change):
 
 def test_identity_deduplication_material_changes_and_completed_objective():
     source=observed();same=deepcopy(source);same.id=uuid4();same.evidence_id=uuid4()
-    one,=plan_recommendations([source,same]);assert plan_recommendations([same,source])==[one]
+    values=plan_recommendations([source,same])
+    assert len(values)==2 and plan_recommendations([same,source])==values
+    one=next(r for r in values if r['suggested_tool']=='Nikto')
     source.data['version']='1.2'
-    assert plan_recommendations([source])[0]['id']!=one['id']
-    assert plan_recommendations([source],completed_capabilities=[(str(source.target_id),'http-server-assessment',fingerprint(normalized_fact(source)))])==[]
+    assert next(r for r in plan_recommendations([source]) if r['suggested_tool']=='Nikto')['id']!=one['id']
+    remaining=plan_recommendations([source],completed_capabilities=[(str(source.target_id),'http-server-assessment',fingerprint(normalized_fact(source)))])
+    assert len(remaining)==1 and remaining[0]['proposed_test']['id']=='http-response-passive-assessment'
     source.is_partial=True;assert plan_recommendations([source])==[]
 
 
@@ -183,8 +191,8 @@ def test_deferred_legacy_host_review_is_not_silently_cleared():
 def test_latest_complete_service_context_replaces_old_fact_not_its_history():
     old=observed(version='1');new=deepcopy(old);new.id=uuid4();new.data['version']='2'
     old.collected_at='2026-11-01T00:00:00Z';new.collected_at='2026-11-02T00:00:00Z'
-    item,=plan_recommendations([new,old])
-    assert item['id']==plan_recommendations([new])[0]['id']
+    items=plan_recommendations([new,old])
+    assert len(items)==2 and items==plan_recommendations([new])
     assert old.data['version']=='1'
 
 

@@ -385,6 +385,9 @@ def test_shared_classification_preserves_completion_statistics(decision):
     full, pending, counts = decision_statistics(planned, decisions)
     minimal, completion_pending, completion_counts = recommendation_statistics([observation], decisions)
     assert completion_counts == counts and completion_pending == pending
-    assert minimal == [{'id': full[0]['id'], 'title': full[0]['title'], 'decision': decision}]
+    assert len(planned) == 2  # Independent Nikto and passive ZAP objectives.
+    assert minimal == [{'id': row['id'], 'title': row['title'], 'decision': row['decision']} for row in full]
+    assert counts['total'] == 2
+    assert counts['pending_completion'] == (1 if decision == 'Reviewed' else 2)
     assert 'decision' not in planned[0]
     assert not full[0]['execution_available']

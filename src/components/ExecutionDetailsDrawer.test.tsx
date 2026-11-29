@@ -190,3 +190,22 @@ it('does not turn missing UDP results into zero discovered services', async () =
   expect(screen.getByText(/No individual UDP port states are available/)).toBeVisible()
   expect(screen.queryByText(/0 recorded open/)).toBeNull()
 })
+
+it('shows escaped ZAP passive alerts as unverified scanner results without loading raw output', async () => {
+  details.mockResolvedValue({ ...state(true), execution_kind: 'recommended', tool: 'OWASP ZAP',
+    profile_id: 'zap-http-passive', test_name: 'HTTP Response Passive Assessment', observations: [
+      { id: 'response', evidence_id: 'raw-report', type: 'zap_http_response', partial: false,
+        data: { url: 'http://192.0.2.1:80/', method: 'GET', response_status: 200 } },
+      { id: 'alert', evidence_id: 'raw-report', type: 'zap_passive_alert', partial: false,
+        data: { title: 'CSP Header Not Set', reported_risk: 'Medium', reported_confidence: 2,
+          url: 'http://192.0.2.1:80/', plugin_id: '10038', description: '<script>untrusted</script>',
+          solution: 'Review configuration', evidence: '<img src=x onerror=alert(1)>' } },
+    ] })
+  await mount()
+  expect(screen.getByRole('region', { name: 'ZAP passive assessment results' })).toBeVisible()
+  expect(screen.getByText(/require analyst validation/)).toBeVisible()
+  expect(screen.getByText('CSP Header Not Set')).toBeVisible()
+  expect(screen.getByText('<script>untrusted</script>')).toBeVisible()
+  expect(document.querySelector('script')).toBeNull()
+  expect(original).not.toHaveBeenCalled()
+})

@@ -201,9 +201,11 @@ def recommendation_state(db, assessment_id, user):
     from .nikto_profile import integration_available
     from .nmap_dns_profile import integration_available as dns_available
     nikto_integrated = integration_available()
+    from .zap_profile import integration_available as zap_available
     for item in items:
         if ((nikto_integrated and item.get('suggested_tool') == 'Nikto')
-                or (item.get('proposed_test', {}).get('id') == 'dns-service-identification' and dns_available())):
+                or (item.get('proposed_test', {}).get('id') == 'dns-service-identification' and dns_available())
+                or (item.get('proposed_test', {}).get('id') == 'http-response-passive-assessment' and zap_available())):
             item['execution_status'] = 'requires_start_review'
             item['tool_integration_status'] = 'integrated'
             item['execution_unavailability_reason'] = 'explicit_start_required'

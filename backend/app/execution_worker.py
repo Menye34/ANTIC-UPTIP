@@ -70,6 +70,9 @@ def main(argv=None):
     parser.add_argument('--nikto-executable', help='Operator-pinned local Nikto executable')
     parser.add_argument('--nikto-sha256', help='SHA-256 of the pinned Nikto executable')
     parser.add_argument('--nikto-version', help='Expected installed Nikto version')
+    parser.add_argument('--zap-java', help='Canonical operator-pinned Java executable for ZAP')
+    parser.add_argument('--zap-java-sha256', help='Pinned Java SHA-256')
+    parser.add_argument('--zap-installation-sha256', help='Pinned ZAP installation manifest digest')
     parser.add_argument('--once', action='store_true')
     parser.add_argument('--enable-dispatch', action='store_true', help='Explicit operator opt-in; never grants authorization')
     parser.add_argument('--enable-udp', action='store_true', help='Only after separate Kali live UDP relay acceptance; never grants scope or consent')
@@ -77,9 +80,8 @@ def main(argv=None):
     if not args.enable_dispatch:
         parser.error('Dispatch requires explicit operator opt-in and independent runtime authorization.')
     print('uptip_worker_started ' + json.dumps(diagnostics(), sort_keys=True), flush=True)
-    # The existing queue contains only Nmap baseline/service-discovery requests.
-    # Resolve through the shared registry without enabling unimplemented Nikto
-    # scheduling or allowing a recommendation to inherit Nmap authorization.
+    # Resolve adapters without granting authorization. Baseline and recommended
+    # profiles retain independent consent, policy and runtime checks.
     adapter = resolve_adapter('Nmap', 'host-discovery', AdapterConfig(
         args.executable, args.sha256, args.version,
         args.timeout, args.output_limit, args.safety_interval))
@@ -121,6 +123,27 @@ def main(argv=None):
             min(args.output_limit,5*1024*1024), min(args.safety_interval,1)))
         udp_adapter.verify()  # Disconnected version probe, not a scan.
     print('uptip_udp_dispatch ' + json.dumps({'operator_enabled':bool(udp_adapter)}, sort_keys=True), flush=True)
+    zap_adapter = None
+    from .zap_network_boundary import ZapNetworkBoundary
+    zap_boundary = ZapNetworkBoundary()
+    zap_values = (args.zap_java,args.zap_java_sha256,args.zap_installation_sha256)
+    if any(value is not None for value in zap_values):
+        if not all(zap_values):parser.error('All three ZAP pin settings must be supplied together')
+        try:
+            from hashlib import file_digest
+            from .zap_adapter import ZapConfig,ZapRuntimeUnavailable
+            from .nikto_network_boundary import trusted_tool,TOOLS
+            python = trusted_tool(TOOLS['python'])
+            with open(python,'rb') as stream:python_digest=file_digest(stream,'sha256').hexdigest()
+            zap_adapter = resolve_adapter('OWASP ZAP','zap-http-passive',ZapConfig(
+                python,python_digest,args.zap_java,args.zap_java_sha256,args.zap_installation_sha256))
+            zap_adapter.boundary = zap_boundary
+            zap_adapter.verify()  # Disconnected startup, version and shutdown only.
+            print('uptip_zap_runtime_verified '+json.dumps({'version':'2.17.0','execution_enabled':False}),flush=True)
+        except (ValueError,OSError) as error:
+            diagnostic=error.diagnostic if isinstance(error,ZapRuntimeUnavailable) else {'reason':'runtime_verification_failed'}
+            print('uptip_zap_unavailable '+json.dumps(diagnostic,sort_keys=True),flush=True)
+            zap_adapter = None
     stopped = False
 
     def stop(*_):
@@ -170,6 +193,7 @@ def main(argv=None):
         udp_runner = ExecutionRunner(factory, udp_adapter, store, worker_id, unhealthy) if udp_adapter else None
         recommended_runner = RecommendedTestRunner(factory, nikto, boundary=boundary, stopping=unhealthy) if nikto else None
         dns_runner = RecommendedTestRunner(factory, dns_adapter, boundary=dns_boundary, stopping=unhealthy)
+        zap_runner = RecommendedTestRunner(factory,zap_adapter,boundary=zap_boundary,stopping=unhealthy) if zap_adapter else None
         while not stopped:
             ownership.execute(text('SELECT 1'))
             recover_expired(factory)
@@ -190,14 +214,15 @@ def main(argv=None):
                 selected_runner = udp_runner if profile_id == 'udp-discovery' else runner
                 if selected_runner:
                     selected_runner.run(request_id)
-            if recommended_runner or dns_runner:
+            if recommended_runner or dns_runner or zap_runner:
                 with factory() as db: recommended_ids = pending_ids(db)
                 for recommended_id in recommended_ids:
                     if unhealthy(): break
                     with factory() as db:
                         job = db.get(RecommendedTestJob, recommended_id)
                         is_dns = job is not None and job.tool == 'Nmap' and job.profile_id == 'nmap-dns-identification'
-                    runner_for_job = dns_runner if is_dns else recommended_runner
+                        is_zap = job is not None and job.tool == 'OWASP ZAP' and job.profile_id == 'zap-http-passive'
+                    runner_for_job = zap_runner if is_zap else dns_runner if is_dns else recommended_runner
                     if runner_for_job:
                         runner_for_job.run(recommended_id)
             if args.once:

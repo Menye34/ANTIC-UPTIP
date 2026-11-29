@@ -184,9 +184,11 @@ function validProposal(row: Recommendation): boolean {
   const p = row.proposed_test
   const dns = row.suggested_tool === 'Nmap' && p?.id === 'dns-service-identification'
     && p.profile_id === 'nmap-dns-identification' && p.version === 1 && row.service === 'domain' && row.port === 53
+  const zap = row.suggested_tool === 'OWASP ZAP' && p?.id === 'http-response-passive-assessment'
+    && p.profile_id === 'zap-http-passive' && p.version === 1 && ['http', 'https'].includes(row.service ?? '')
   const pending = row.execution_status === 'pending_integration' && row.tool_integration_status === 'pending_integration'
     && row.execution_unavailability_reason === 'tool_integration_pending'
-  const integrated = (row.suggested_tool === 'Nikto' || dns) && row.execution_status === 'requires_start_review'
+  const integrated = (row.suggested_tool === 'Nikto' || dns || zap) && row.execution_status === 'requires_start_review'
     && row.tool_integration_status === 'integrated' && row.execution_unavailability_reason === 'explicit_start_required'
   return (pending || integrated)
     && typeof row.context_digest === 'string' && row.context_digest === row.id
@@ -195,7 +197,7 @@ function validProposal(row: Recommendation): boolean {
     && [null, 'Accepted', 'Rejected'].includes(row.review_outcome ?? null)
     && typeof row.service === 'string' && Number.isInteger(row.port) && row.port! > 0 && row.port! <= 65535
     && !!p && (['Nikto', 'OWASP ZAP'].includes(p.tool) || dns) && p.name === row.suggested_test && p.tool === row.suggested_tool
-    && typeof p.description === 'string' && (p.profile_id === null || dns) && Number.isInteger(p.version) && p.version > 0
+    && typeof p.description === 'string' && (p.profile_id === null || dns || zap) && Number.isInteger(p.version) && p.version > 0
     && typeof p.id === 'string' && /^[a-f0-9]{64}$/.test(p.definition_digest)
 }
 
@@ -274,7 +276,8 @@ export interface RecommendedReceipt {
 function validRecommendedReceipt(value: RecommendedReceipt, assessmentId: string, recommendationId: string) {
   return value && typeof value.id === 'string' && value.assessment_id === assessmentId
     && value.recommendation_id === recommendationId && (value.tool === 'Nikto'
-      || value.tool === 'Nmap' && value.profile_id === 'nmap-dns-identification' && value.profile_version === 1)
+      || value.tool === 'Nmap' && value.profile_id === 'nmap-dns-identification' && value.profile_version === 1
+      || value.tool === 'OWASP ZAP' && value.profile_id === 'zap-http-passive' && value.profile_version === 1)
     && executionStates.includes(value.status) && typeof value.already_requested === 'boolean'
     && value.execution_authorized === false
 }

@@ -63,7 +63,7 @@ def test_dns_rule_requires_explicit_supported_evidence(changes):
 
 def test_http_recommendation_identity_is_not_changed_by_dns_rule():
     source = observation('http', 80)
-    original, = plan_recommendations([source])
+    original = next(i for i in plan_recommendations([source]) if i['suggested_tool'] == 'Nikto')
     mixed = plan_recommendations([source, observation()])
     assert next(i for i in mixed if i['suggested_tool'] == 'Nikto') == original
 

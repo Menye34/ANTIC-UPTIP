@@ -20,7 +20,9 @@ def test_no_observations_yields_no_recommendations():
 
 def test_confirmed_service_produces_evidence_linked_pending_test():
     source = observation()
-    item, = plan_recommendations([source])
+    items = plan_recommendations([source])
+    assert {r['suggested_tool'] for r in items} == {'Nikto', 'OWASP ZAP'}
+    item = next(r for r in items if r['suggested_tool'] == 'Nikto')
     assert item['source_observation_id'] == source.id
     assert item['source_evidence_id'] == source.evidence_id
     assert item['target_id'] == source.target_id
@@ -29,7 +31,7 @@ def test_confirmed_service_produces_evidence_linked_pending_test():
     assert item['suggested_test'] == 'HTTP Server Assessment'
     assert item['port'] == 443
     assert item['service'] == 'https'
-    assert item['id'] == plan_recommendations([source])[0]['id']
+    assert item['id'] == next(r for r in plan_recommendations([source]) if r['suggested_tool'] == 'Nikto')['id']
 
 
 def test_deduplicates_same_target_and_address():
@@ -37,7 +39,7 @@ def test_deduplicates_same_target_and_address():
     assert len(plan_recommendations([
         observation(target_id=target_id),
         observation(target_id=target_id),
-    ])) == 1
+    ])) == 2
 
 
 def test_does_not_infer_from_partial_down_or_unrecognized_observations():

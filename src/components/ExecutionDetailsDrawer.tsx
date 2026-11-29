@@ -211,6 +211,26 @@ function Drawer({ assessmentId, executionId, onClose, onExpired }: Props) {
           {niktoObservations.length > 0 && (
             <NiktoObservations observations={niktoObservations} />
           )}
+          {data.profile_id === 'zap-http-passive' && <section aria-label="ZAP passive assessment results">
+            <h4>HTTP Response Passive Assessment</h4>
+            <p>One root HTTP response was selected for passive analysis. These scanner alerts require analyst validation.
+              This test does not crawl the application or perform active attacks.</p>
+            {data.observations.filter(o => o.type === 'zap_http_response').map(o => <p key={o.id}>
+              GET {String(o.data.url)} — HTTP {String(o.data.response_status)}</p>)}
+            {data.observations.filter(o => o.type === 'zap_passive_alert').map(o => <article key={o.id}>
+              <h4>{String(o.data.title)}</h4>
+              <dl className="testing-metadata">
+                <div><dt>Reported risk</dt><dd>{String(o.data.reported_risk)}</dd></div>
+                <div><dt>Reported confidence</dt><dd>{String(o.data.reported_confidence)}</dd></div>
+                <div><dt>Affected endpoint</dt><dd>{String(o.data.url)}</dd></div>
+                <div><dt>Scanner rule</dt><dd>{String(o.data.plugin_id)}</dd></div>
+              </dl>
+              <p>{String(o.data.description)}</p><p>{String(o.data.solution)}</p>
+              <details><summary>Supporting Evidence</summary><pre>{String(o.data.evidence)}</pre></details>
+            </article>)}
+            {!data.observations.some(o => o.type === 'zap_http_response') &&
+              <p>No validated passive assessment result is available. Review processing status and Original Tool Output.</p>}
+          </section>}
           {services.length ? <><p>{services.length} recorded open TCP services{services.some(o => o.partial) && ' (includes partial results)'}.</p>
             <table aria-label="Discovered ports and services"><thead><tr><th>Port</th><th>Service</th><th>Version</th></tr></thead><tbody>{services.map(o =>
               <tr key={o.id}><td>{String(o.data.port)}/tcp{o.partial && ' · Partial'}</td><td>{String(o.data.service).toUpperCase()}</td><td>{typeof o.data.version === 'string' ? o.data.version : 'Not identified'}</td></tr>)}</tbody></table></>
@@ -224,7 +244,7 @@ function Drawer({ assessmentId, executionId, onClose, onExpired }: Props) {
                 <td>{o.data.state === 'open|filtered' ? 'Open or filtered (uncertain)' : String(o.data.state)}</td></tr>)}</tbody></table>
               : <p>No individual UDP port states are available. Review processing status and Original Tool Output.</p>}
           </section>}
-          {data.observations.filter(o => o.type !== 'service_discovery' && o.type !== 'http_server_test' && o.type !== 'udp_port_discovery').map(o =>
+          {data.observations.filter(o => !['service_discovery','http_server_test','udp_port_discovery','zap_http_response','zap_passive_alert'].includes(o.type)).map(o =>
             o.type === 'host_discovery' ? (
               <div className="testing-host-result" key={o.id}>
                 <span className="testing-host-address">{String(o.data.address ?? data.target)}</span>

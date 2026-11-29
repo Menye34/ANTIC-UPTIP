@@ -12,6 +12,7 @@ from .nmap_adapter import AdapterConfig, NmapAdapter
 from .nikto_adapter import NiktoAdapter, NiktoConfig
 from .nmap_dns_adapter import DnsNmapAdapter
 from .nmap_udp_adapter import UdpNmapAdapter
+from .zap_adapter import ZapAdapter, ZapConfig
 
 
 @dataclass(frozen=True)
@@ -26,12 +27,13 @@ SPECS = (
     ToolAdapterSpec('Nmap', frozenset({'nmap-dns-identification'}), DnsNmapAdapter),
     ToolAdapterSpec('Nmap', frozenset({'udp-discovery'}), UdpNmapAdapter),
     ToolAdapterSpec('Nikto', frozenset({'nikto-http-service-restricted'}), NiktoAdapter),
+    ToolAdapterSpec('OWASP ZAP', frozenset({'zap-http-passive'}), ZapAdapter),
 )
 
 
 def resolve_adapter(tool: str, profile_id: str, config: object):
     """Resolve a pinned tool/profile to an adapter; reject mismatched configs."""
-    expected = {'Nmap': AdapterConfig, 'Nikto': NiktoConfig}
+    expected = {'Nmap': AdapterConfig, 'Nikto': NiktoConfig, 'OWASP ZAP': ZapConfig}
     if type(tool) is not str or type(profile_id) is not str:
         raise ValueError('unsupported_tool_profile')
     for spec in SPECS:

@@ -81,10 +81,10 @@ def test_normal_start_real_evidence_and_reviewed_recommendations(client, db, aut
     assert service_runner.run(service.id) and service.status == 'Completed'
     assert not service_runner.run(service.id) and adapter.calls == 1
     response = client.get(path + '/testing/recommendations').json()
-    assert response['count'] == 2 and response['decision_counts']['pending_review'] == 2
+    assert response['count'] == 4 and response['decision_counts']['pending_review'] == 4
     recs = response['recommendations']
     for rec in recs:
-        assert rec['suggested_tool'] == 'Nikto' and not rec['execution_available']
+        assert rec['suggested_tool'] in ('Nikto','OWASP ZAP') and not rec['execution_available']
         assert rec['source_evidence_id'] and rec['source_observation_id']
         assert rec['source_test'] == {'test_name': 'Service Discovery', 'tool': 'Nmap',
                                       'status': 'Completed', 'execution_id': str(service.id)}
@@ -292,7 +292,7 @@ def test_http_on_nonstandard_port_is_normalized_and_recommended():
     source = SimpleNamespace(id=uuid4(), target_id=uuid4(), evidence_id=uuid4(),
                              observation_type='service_discovery', data=fact, is_partial=False)
     recommendations = plan_recommendations([source])
-    assert len(recommendations) == 1
-    assert recommendations[0]['suggested_tool'] == 'Nikto'
+    assert len(recommendations) == 2
+    assert {r['suggested_tool'] for r in recommendations} == {'Nikto','OWASP ZAP'}
     assert recommendations[0]['port'] == 8080
     assert not recommendations[0]['execution_available']

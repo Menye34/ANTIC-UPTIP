@@ -28,4 +28,8 @@ CAPABILITIES = (
     Capability('dns-service-identification', 1, 'DNS Service Identification', 'Nmap',
         'Request DNS server metadata over TCP 53 using dns-nsid. This does not establish a vulnerability or test recursion safety.',
         'service_discovery', integrated=True, profile_id='nmap-dns-identification'),
+    Capability('http-response-passive-assessment', 1, 'HTTP Response Passive Assessment', 'OWASP ZAP',
+        'Passively analyze one authorized root HTTP response. No crawling, active attack, login or redirects; '
+        'alerts require analyst validation and do not prove a web application or exploitable vulnerability.',
+        'service_discovery', profile_id='zap-http-passive'),
 )

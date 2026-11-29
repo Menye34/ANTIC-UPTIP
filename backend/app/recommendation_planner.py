@@ -93,6 +93,11 @@ def plan_recommendations(observations, *, completed_capabilities=()):
                 reason = (f"DNS service detected on {fact['address']}:53 over TCP. "
                           "Nmap can request server metadata with dns-nsid. "
                           "This evidence does not establish a vulnerability or prove recursion is unsafe.")
+            elif capability.key == 'http-response-passive-assessment':
+                reason = (f"{fact['service'].upper()} service detected on {fact['address']}:{fact['port']}. "
+                          'OWASP ZAP can passively analyze the authorized root HTTP response. '
+                          'This does not assert a verified web application or vulnerability; '
+                          'crawling, redirects and active attacks are outside this objective.')
             elif source.observation_type == 'service_discovery':
                 reason = (
                     f"{fact['service'].upper()} service detected on "

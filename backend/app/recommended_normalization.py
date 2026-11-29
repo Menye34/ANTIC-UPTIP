@@ -1,4 +1,4 @@
-"""Offline, idempotent normalization of durably recorded recommended Nikto output."""
+"""Offline, idempotent normalization of registered recommended-test output."""
 from datetime import datetime, timezone
 from hashlib import sha256
 from sqlalchemy import select
@@ -15,9 +15,12 @@ def process_job(db, job_id):
     from .recommended_test_runner import locked
     job = locked(db, job_id)
     dns = job is not None and job.tool == 'Nmap' and job.profile_id == 'nmap-dns-identification'
-    if job is None or job.status != 'Completed' or not (job.tool == 'Nikto' or dns):
+    zap = job is not None and job.tool == 'OWASP ZAP' and job.profile_id == 'zap-http-passive'
+    if job is None or job.status != 'Completed' or not (job.tool == 'Nikto' or dns or zap):
         return None
-    if dns:
+    if zap:
+        from .zap_normalizer import PROCESSOR as processor, VERSION as version
+    elif dns:
         from .nmap_dns_results import PROCESSOR as processor, VERSION as version
     else:
         processor, version = PROCESSOR, VERSION
@@ -36,7 +39,10 @@ def process_job(db, job_id):
     now = datetime.now(timezone.utc)
     error = None
     try:
-        if dns:
+        if zap:
+            from .zap_normalizer import normalize as normalize_zap
+            observations = normalize_zap(job.stdout, job.execution_plan, job.stderr)
+        elif dns:
             from .nmap_dns_results import normalize as normalize_dns
             observations = normalize_dns(job.stdout, job.execution_plan)
         else:
@@ -44,7 +50,7 @@ def process_job(db, job_id):
                                      port=job.execution_plan['port'], scheme=job.execution_plan['scheme'])
     except (ValueError, KeyError, TypeError):
         observations = []
-        error = 'dns_normalization_failed' if dns else 'nikto_normalization_failed'
+        error = 'zap_normalization_failed' if zap else 'dns_normalization_failed' if dns else 'nikto_normalization_failed'
     outcome = RecommendedProcessingOutcome(
         job_id=job.id, assessment_id=job.assessment_id, target_id=job.target_id,
         processor=processor, processor_version=version, output_digest=job.output_digest,

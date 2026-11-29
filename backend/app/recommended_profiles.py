@@ -1,5 +1,5 @@
 """Resolve implemented recommendation profiles; registration grants no consent."""
-from . import nikto_profile, nmap_dns_profile
+from . import nikto_profile, nmap_dns_profile, zap_profile
 
 
 def for_item(item):
@@ -8,6 +8,8 @@ def for_item(item):
         return nikto_profile
     if key == ('Nmap', 'dns-service-identification'):
         return nmap_dns_profile
+    if key == ('OWASP ZAP', 'http-response-passive-assessment'):
+        return zap_profile
     raise ValueError('recommended_profile_unsupported')
 
 
@@ -18,4 +20,6 @@ def for_plan(plan):
         return nikto_profile
     if plan.get('profile_id') == nmap_dns_profile.PROFILE_ID:
         return nmap_dns_profile
+    if plan.get('profile_id') == zap_profile.PROFILE_ID:
+        return zap_profile
     raise ValueError('recommended_profile_unsupported')

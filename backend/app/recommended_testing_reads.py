@@ -42,7 +42,9 @@ def overview_events():
 def execution_view(row):
     return {'id': row['id'], 'target_id': row['target_id'], 'profile_id': row['profile_id'],
         'profile_version': row['profile_version'], 'test_name': ('DNS Service Identification'
-            if row['profile_id'] == 'nmap-dns-identification' and row['tool'] == 'Nmap' else 'HTTP Server Assessment'),
+            if row['profile_id'] == 'nmap-dns-identification' and row['tool'] == 'Nmap' else
+            'HTTP Response Passive Assessment' if row['profile_id']=='zap-http-passive' and row['tool']=='OWASP ZAP'
+            else 'HTTP Server Assessment'),
         'tool': row['tool'], 'target': row['execution_plan']['target'], 'status': row['status'],
         'authorization_id': None, 'execution_kind': 'recommended',
         'created_at': row['created_at'], 'updated_at': row['updated_at'], 'execution_authorized': False}
@@ -64,7 +66,8 @@ def details(db, assessment_id, execution_id, user):
         if row[stream+'_sha256'] is not None:
             evidence.append({'id': str(execution_id if stream == 'stdout' else uuid5(execution_id, 'stderr')),
                 'format': ('nmap-xml' if stream == 'stdout' else 'stderr-text')
-                    if row['profile_id'] == 'nmap-dns-identification' else 'nikto-'+stream,
+                    if row['profile_id'] == 'nmap-dns-identification' else 'zap-'+stream
+                    if row['profile_id']=='zap-http-passive' else 'nikto-'+stream,
                 'size_bytes': row[stream+'_size'], 'sha256': row[stream+'_sha256'],
                 'partial': row['output_partial'] is not False, 'collected_at': row['finished_at'] or row['updated_at']})
     processing = []
@@ -114,7 +117,8 @@ def original(db, assessment_id, execution_id, evidence_id, user):
     try: text = content.decode('utf-8')
     except UnicodeDecodeError: raise HTTPException(503, detail={'code':'original_evidence_unavailable'}) from None
     format = (('nmap-xml' if stream == 'stdout' else 'stderr-text')
-              if row.profile_id == 'nmap-dns-identification' else 'nikto-'+stream)
+              if row.profile_id == 'nmap-dns-identification' else 'zap-'+stream
+              if row.profile_id=='zap-http-passive' else 'nikto-'+stream)
     return {'assessment_id': assessment_id, 'execution_id': execution_id, 'evidence_id': evidence_id,
             'sha256':sha256(content).hexdigest(),'size_bytes':len(content),'format':format,
             'partial':row.output_partial is not False,'content':text}

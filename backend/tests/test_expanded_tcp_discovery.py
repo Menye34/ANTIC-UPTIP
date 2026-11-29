@@ -78,8 +78,8 @@ def test_expanded_normalization_and_http_recommendation_are_evidence_based():
     observations = [SimpleNamespace(id=uuid4(), target_id=target, evidence_id=uuid4(),
         observation_type='service_discovery', data=f, is_partial=False) for f in facts]
     suggestions = plan_recommendations(observations)
-    assert len(suggestions) == 2
-    assert all(s['suggested_tool'] == 'Nikto' for s in suggestions)
+    assert len(suggestions) == 4
+    assert {s['suggested_tool'] for s in suggestions} == {'Nikto','OWASP ZAP'}
     with pytest.raises(ValueError):
         parse_services(content, '192.0.2.1', ports)  # v1 has not been broadened.
     with pytest.raises(ValueError):

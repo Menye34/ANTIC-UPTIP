@@ -14,7 +14,9 @@ def synthetic_recommendations(observations):
         is_partial=o.is_partial,observation_type='service_discovery',
         data={'address':o.data.get('address'),'port':443,'transport':'tcp','state':'open','service':'https'})
         for o in observations]
-    return plan_recommendations(synthetic)
+    # These fixtures isolate completion contracts with one fixed objective.
+    # Real multi-tool planning is covered by actual service-evidence tests.
+    return [r for r in plan_recommendations(synthetic) if r['suggested_tool'] == 'Nikto']
 
 
 def mock_recommendations(monkeypatch):

@@ -1,0 +1,114 @@
+"""Fixed per-job ZAP API workflow inside the scanner's existing containment.
+
+Executed with isolated Python. No request body, URL, job or API action is taken
+from an analyst. The only HTTP request to the target is a root GET with redirects
+disabled. No spider, active scan, browser, script or add-on installation API.
+"""
+PROGRAM = r'''
+import hashlib,http.client,json,os,secrets,stat,subprocess,sys,time,urllib.parse
+c=CONFIG;key=secrets.token_hex(32);process=None;diagnostic=None;stage='java_start'
+base='127.0.0.1';deadline=time.monotonic()+150
+limits=5*1024*1024
+
+def call(component,kind,action,values=None):
+ if time.monotonic()>=deadline:raise RuntimeError('deadline')
+ data=urllib.parse.urlencode({'apikey':key,**(values or {})}).encode()
+ connection=http.client.HTTPConnection(base,8097,timeout=10)
+ try:
+  connection.request('POST','/JSON/'+component+'/'+kind+'/'+action+'/',body=data,
+                     headers={'Content-Type':'application/x-www-form-urlencoded'})
+  response=connection.getresponse();content=response.read(limits+1)
+  if response.status!=200 or len(content)>limits:raise RuntimeError('api_response')
+  value=json.loads(content)
+  if not isinstance(value,dict) or 'code' in value:raise RuntimeError('api_response')
+  return value
+ finally:connection.close()
+
+try:
+ argv=[c['java'],'-Xmx512m','-XX:ActiveProcessorCount=2','-XX:+DisableAttachMechanism',
+       '-XX:-UsePerfData','-Djava.awt.headless=true','-Djava.net.preferIPv4Stack=true',
+       '-Djava.io.tmpdir='+c['workspace']+'/tmp','-Duser.home='+c['workspace']+'/home',
+       '-jar',c['jar'],'-installdir',c['install'],'-dir',c['workspace']+'/home',
+       '-silent','-daemon','-host','127.0.0.1','-port','8097',
+       '-config','api.key='+key,'-config','api.disablekey=false',
+       '-config','connection.timeoutInSecs=10']
+ # No new session/group: the existing supervisor owns this entire job tree.
+ diagnostic=os.open(c['workspace']+'/jvm-startup.log',os.O_CREAT|os.O_EXCL|os.O_RDWR|os.O_NOFOLLOW,0o600)
+ process=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                          stderr=diagnostic,env=c['environment'],cwd='/')
+ stage='api_ready'
+ ready=False
+ for _ in range(100):
+  if process.poll() is not None:raise RuntimeError('startup')
+  try:
+   version=call('core','view','version')
+   if version.get('version')!='2.17.0':
+    stage='version';raise RuntimeError('version')
+   ready=True;break
+  except (ConnectionError,OSError,http.client.HTTPException):time.sleep(.25)
+ if not ready:raise RuntimeError('startup_timeout')
+ if c['version_probe']:
+  print('UPTIP ZAP version 2.17.0',flush=True)
+ else:
+  plan=c['plan'];url=plan['endpoint_preview']
+  # sendRequest's explicit false is necessary: scope regex alone is not a
+  # redirect boundary. Network containment is a separate independent boundary.
+  request='GET '+url+' HTTP/1.1\r\nHost: '+plan['target']+':'+str(plan['port'])+'\r\nUser-Agent: UPTIP-ZAP-Passive/1\r\nConnection: close\r\n\r\n'
+  stage='request'
+  messages=call('core','action','sendRequest',{'request':request,'followRedirects':'false'})
+  rows=messages.get('sendRequest')
+  if not isinstance(rows,list) or len(rows)!=1:raise RuntimeError('request_unverified')
+  header=rows[0].get('responseHeader','')
+  if not header.startswith('HTTP/'):raise RuntimeError('response_unverified')
+  status=int(header.split(' ',2)[1])
+  if not 100<=status<=599:raise RuntimeError('response_unverified')
+  # Redirects are preserved as responses, never followed. HTTP is not silently
+  # promoted into application identity or a confirmed vulnerability.
+  stage='passive_wait'
+  for _ in range(300):
+   pending=call('pscan','view','recordsToScan').get('recordsToScan')
+   if pending=='0':break
+   if not isinstance(pending,str) or not pending.isdigit():raise RuntimeError('passive_state')
+   time.sleep(.1)
+  else:raise RuntimeError('passive_timeout')
+  stage='report'
+  call('reports','action','generate',{'title':'UPTIP Passive HTTP Assessment',
+       'template':'traditional-json','reportFileName':'result.json','reportDir':c['workspace'],
+       'display':'false','sites':url.rstrip('/')})
+  stage='report_read'
+  fd=os.open(c['workspace']+'/result.json',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+  try:
+   info=os.fstat(fd)
+   if not stat.S_ISREG(info.st_mode) or not 0<info.st_size<=limits:raise RuntimeError('report_limit')
+   report=os.read(fd,limits+1)
+   if len(report)!=info.st_size:raise RuntimeError('report_read')
+  finally:os.close(fd)
+  # Exact raw ZAP JSON becomes the existing queue's digest-protected stdout.
+  sys.stdout.buffer.write(report);sys.stdout.buffer.flush()
+ stage='shutdown'
+ call('core','action','shutdown')
+ process.wait(timeout=10)
+ if process.returncode!=0:raise RuntimeError('shutdown')
+ if not c['version_probe']:
+  print(json.dumps({'schema_version':1,'profile_id':'zap-http-passive',
+   'parameter_digest':plan['parameter_digest'],'request_url':url,'method':'GET',
+   'response_status':status,'redirects_followed':False,'passive_queue_drained':True,
+   'report_sha256':hashlib.sha256(report).hexdigest()}),file=sys.stderr,flush=True)
+except BaseException:
+ # Fixed diagnostic only: API keys, response bodies and Java argv never logged.
+ reason='runtime_unverified'
+ raw=os.pread(diagnostic,4096,0).lower() if diagnostic is not None else b''
+ for token,code in [(b'could not reserve enough space','jvm_memory_limit'),
+  (b'native memory allocation','jvm_memory_limit'),(b'unrecognized vm option','jvm_option_unsupported'),
+  (b'permission denied','runtime_permission_denied'),(b'operation not permitted','runtime_permission_denied'),
+  (b'read-only file system','unexpected_workspace_write'),(b'no space left on device','workspace_limit')]:
+  if token in raw:reason=code;break
+ print(json.dumps({'stage':stage,'reason':reason,'java_exit':process.poll() if process else None}),file=sys.stderr,flush=True)
+ raise SystemExit(1)
+finally:
+ if process is not None and process.poll() is None:
+  process.terminate()
+  try:process.wait(timeout=2)
+  except subprocess.TimeoutExpired:process.kill();process.wait(timeout=2)
+ if diagnostic is not None:os.close(diagnostic)
+'''

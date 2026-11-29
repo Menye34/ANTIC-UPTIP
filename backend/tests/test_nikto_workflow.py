@@ -26,7 +26,7 @@ from test_execution_orchestration import BorrowedFactory
 def accepted(client, db, completed):
     path, headers, _, _, _ = completed
     record_tool_state(db, 'Nikto', 'enabled', ['http-server-assessment'])
-    rec = next(r for r in client.get(path+'/testing/recommendations').json()['recommendations'] if r['port'] == 80)
+    rec = next(r for r in client.get(path+'/testing/recommendations').json()['recommendations'] if r['port'] == 80 and r['suggested_tool'] == 'Nikto')
     assert client.post(path+'/testing/completion/decisions', headers=headers,
         json={'recommendation_id':rec['id'],'decision':'Reviewed','review_outcome':'Accepted'}).status_code == 200
     return path, headers, rec
@@ -258,7 +258,7 @@ def committed_case(scheduling_concurrency, monkeypatch, tmp_path, test_release):
         assert ExecutionRunner(BorrowedFactory(session),FakeAdapter(),store,'fake-host').run(rows[0].id)
         assert ExecutionRunner(BorrowedFactory(session),ServiceAdapter(),store,'fake-service').run(rows[1].id)
         record_tool_state(session,'Nikto','enabled',['http-server-assessment']);session.commit()
-        rec=client.get(path+'/testing/recommendations').json()['recommendations'][0]
+        rec=next(r for r in client.get(path+'/testing/recommendations').json()['recommendations'] if r['suggested_tool']=='Nikto')
         assert client.post(path+'/testing/completion/decisions',headers=headers,json={
             'recommendation_id':rec['id'],'decision':'Reviewed','review_outcome':'Accepted'}).status_code==200
         ready=client.get(path+f"/testing/recommendations/{rec['id']}/start-readiness").json()
@@ -487,7 +487,7 @@ def test_activated_policy_keeps_tool_port_and_consent_requirements(client,db,acc
     path,headers,rec=accepted
     url=path+f"/testing/recommendations/{rec['id']}/start"
     ready=client.get(url+'-readiness').json()
-    listing=client.get(path+'/testing/recommendations').json()['recommendations'][0]
+    listing=next(r for r in client.get(path+'/testing/recommendations').json()['recommendations'] if r['suggested_tool']=='Nikto')
     assert listing['tool_integration_status']=='integrated'
     assert listing['execution_status']=='requires_start_review' and not listing['execution_available']
     assert client.get(url.replace('/start','/eligibility')).json()['reason_code']=='explicit_start_required'
