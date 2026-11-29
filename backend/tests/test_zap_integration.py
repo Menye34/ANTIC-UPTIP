@@ -29,9 +29,10 @@ def report():
 def encoded(value=None):return json.dumps(report() if value is None else value).encode()
 
 
-def receipt(content):
-    return json.dumps({'schema_version':1,'profile_id':'zap-http-passive','parameter_digest':plan()['parameter_digest'],
-        'request_url':plan()['endpoint_preview'],'method':'GET','response_status':200,'redirects_followed':False,
+def receipt(content,candidate=None):
+    candidate=plan() if candidate is None else candidate
+    return json.dumps({'schema_version':1,'profile_id':'zap-http-passive','parameter_digest':candidate['parameter_digest'],
+        'request_url':candidate['endpoint_preview'],'method':'GET','response_status':200,'redirects_followed':False,
         'passive_queue_drained':True,'report_sha256':sha256(content).hexdigest()}).encode()
 
 
@@ -251,7 +252,8 @@ def test_zap_pending_integration_preserves_read_only_review_csrf_and_dispatch_ga
     assert profile.authority()['execution_enabled'] is False
 
 
-def test_zap_persistence_normalization_and_readback_under_simulated_enabled_dispatch(client,db,zap_recommendation,monkeypatch):
+@pytest.mark.parametrize('release',['simulated_v1','operator_v2'])
+def test_zap_persistence_normalization_and_readback_under_simulated_enabled_dispatch(client,db,zap_recommendation,monkeypatch,tmp_path,release):
     from contextlib import contextmanager
     from uuid import UUID
     from sqlalchemy import select
@@ -265,15 +267,23 @@ def test_zap_persistence_normalization_and_readback_under_simulated_enabled_disp
     path,headers,item=zap_recommendation;endpoint=path+'/testing/recommendations/'+item['id']
     # Only the disabled release gate is simulated for this persistence test.
     # Separate tests above enforce the actual immutable production gate.
-    monkeypatch.setattr(profile,'integration_available',lambda:True)
-    monkeypatch.setattr(profile,'dispatch_enabled',profile.validate_plan)
+    if release=='simulated_v1':
+        monkeypatch.setattr(profile,'integration_available',lambda:True)
+        monkeypatch.setattr(profile,'dispatch_enabled',profile.validate_plan)
+    else:
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv('UPTIP_ZAP_POLICY_VERSION','2')
+        monkeypatch.setenv('UPTIP_ZAP_POLICY_DIGEST',profile.authority(2)['digest'])
+    candidate=profile.plan(item['target'],item['port'],item['service'],version=2 if release=='operator_v2' else 1)
     record_tool_state(db,'OWASP ZAP','enabled',[profile.CAPABILITY]);db.commit()
     assert client.post(path+'/testing/completion/decisions',headers=headers,json={
         'recommendation_id':item['id'],'decision':'Reviewed','review_outcome':'Accepted'}).status_code==200
     state=client.get(endpoint+'/start-readiness').json();assert state['ready']
+    assert client.post(endpoint+'/start',json={'snapshot_digest':state['snapshot_digest']}).status_code==403
     response=client.post(endpoint+'/start',headers=headers,json={'snapshot_digest':state['snapshot_digest']})
     assert response.status_code==202,response.text
     job=db.get(RecommendedTestJob,UUID(response.json()['id']))
+    assert job.execution_plan==candidate
     class Boundary:
         enforced=False
         @contextmanager
@@ -285,10 +295,10 @@ def test_zap_persistence_normalization_and_readback_under_simulated_enabled_disp
     class Scanner:
         calls=0
         def run(self,candidate,*,safe,launched,launch_guard):
-            assert candidate==plan()
+            assert candidate==job.execution_plan
             with launch_guard():assert safe();launched('synthetic-zap-process')
             self.calls+=1;raw=encoded()
-            return ScanOutcome(raw,receipt(raw),0,'scanner_exited',True,False)
+            return ScanOutcome(raw,receipt(raw,candidate),0,'scanner_exited',True,False)
     scanner=Scanner();runner=RecommendedTestRunner(BorrowedFactory(db),scanner,boundary=Boundary())
     assert runner.run(job.id) and job.status=='Completed'
     assert not runner.run(job.id) and scanner.calls==1
@@ -354,3 +364,53 @@ def test_zap_creator_only_scope_isolation_and_deferred_blocker(client,db,zap_rec
     completion=client.get(path+'/testing/completion').json()
     assert completion['summary']['decision_counts']['deferred']==1 and completion['ready'] is False
     assert client.get(path+'/testing/recommendations/'+item['id']+'/start-readiness').json()['ready'] is False
+
+
+def test_zap_v2_activation_preserves_identity_review_and_requires_fresh_dispatch(client,db,zap_recommendation,monkeypatch,tmp_path):
+    from uuid import UUID
+    from sqlalchemy import select,func
+    from app.baseline_maintenance import record_tool_state
+    from app.recommended_test_queue import RecommendedTestJob
+    from app.recommended_test_authorization import revalidate
+    from app.recommended_test_runner import RecommendedTestRunner
+    from test_execution_orchestration import BorrowedFactory
+    path,headers,item=zap_recommendation;endpoint=path+'/testing/recommendations/'+item['id']
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('UPTIP_ZAP_POLICY_VERSION',raising=False)
+    monkeypatch.delenv('UPTIP_ZAP_POLICY_DIGEST',raising=False)
+    record_tool_state(db,'OWASP ZAP','enabled',[profile.CAPABILITY]);db.commit()
+    assert client.post(path+'/testing/completion/decisions',headers=headers,json={
+        'recommendation_id':item['id'],'decision':'Reviewed','review_outcome':'Accepted'}).status_code==200
+    old=client.get(endpoint+'/start-readiness').json()
+    assert old['ready'] is False and old['snapshot_digest']
+    monkeypatch.setenv('UPTIP_ZAP_POLICY_VERSION','2')
+    monkeypatch.setenv('UPTIP_ZAP_POLICY_DIGEST',profile.authority(2)['digest'])
+    listing=client.get(path+'/testing/recommendations').json()
+    latest=next(row for row in listing['recommendations'] if row['id']==item['id'])
+    assert latest['proposed_test']==item['proposed_test']
+    assert latest['review_outcome']=='Accepted' and latest['tool_integration_status']=='integrated'
+    assert latest['execution_available'] is False
+    for suffix in ('/eligibility','/authorization-review','/start-readiness'):
+        assert client.get(endpoint+suffix).status_code==200
+    count=lambda:db.scalar(select(func.count()).select_from(RecommendedTestJob).where(
+        RecommendedTestJob.assessment_id==UUID(path.rsplit('/',1)[1])))
+    assert count()==0
+    assert client.post(endpoint+'/start',headers=headers,json={'snapshot_digest':old['snapshot_digest']}).status_code==409
+    state=client.get(endpoint+'/start-readiness').json();assert state['ready']
+    result=client.post(endpoint+'/start',headers=headers,json={'snapshot_digest':state['snapshot_digest']})
+    assert result.status_code==202,result.text
+    replay=client.post(endpoint+'/start',headers=headers,json={'snapshot_digest':state['snapshot_digest']})
+    assert replay.status_code==202 and replay.json()['already_requested'] is True and count()==1
+    job=db.get(RecommendedTestJob,UUID(result.json()['id']))
+    assert job.profile_version==2 and revalidate(db,job)
+    saved=deepcopy(job.execution_plan)
+    monkeypatch.delenv('UPTIP_ZAP_POLICY_VERSION')
+    monkeypatch.delenv('UPTIP_ZAP_POLICY_DIGEST')
+    assert not revalidate(db,job)
+    class ForbiddenBoundary:
+        def restrict(self,*args):raise AssertionError('revoked policy must never launch')
+    runner=RecommendedTestRunner(BorrowedFactory(db),object(),boundary=ForbiddenBoundary())
+    assert not runner.run(job.id) and job.status=='Blocked'
+    monkeypatch.setenv('UPTIP_ZAP_POLICY_VERSION','2')
+    monkeypatch.setenv('UPTIP_ZAP_POLICY_DIGEST',profile.authority(2)['digest'])
+    assert not runner.run(job.id) and job.execution_plan==saved and job.status=='Blocked'

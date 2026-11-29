@@ -57,10 +57,11 @@ def preparation(db, assessment_id, actor_id, recommendation_id, *, lock=True):
     try:
         selected = profile.activation()
         candidate = (profile.plan(item['target'], item['port'], item['service'], version=selected['policy']['version'])
-                     if tool_name == 'Nikto' else profile.plan(item['target'], item['port'], item['service']))
+                     if tool_name in ('Nikto','OWASP ZAP') else profile.plan(item['target'], item['port'], item['service']))
         (dns_rules if tool_name == 'Nmap' else rules)(candidate['target'], candidate['port'])
     except ValueError as exc:
-        code = str(exc) if str(exc) in ('nikto_policy_activation_invalid','nikto_profile_integrity_invalid','nikto_policy_version_unsupported') else 'recommended_endpoint_unsupported'
+        code = str(exc) if str(exc) in ('nikto_policy_activation_invalid','nikto_profile_integrity_invalid','nikto_policy_version_unsupported',
+            'zap_policy_activation_invalid','zap_profile_integrity_invalid','zap_policy_version_unsupported') else 'recommended_endpoint_unsupported'
         raise StartUnavailable(code) from None
     review = db.scalar(select(RecommendationReviewEvent).where(
         RecommendationReviewEvent.assessment_id == assessment_id,

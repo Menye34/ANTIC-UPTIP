@@ -1,4 +1,7 @@
-# ZAP passive HTTP-response assessment — disabled acceptance candidate
+# ZAP passive HTTP-response assessment
+
+Versioned activation support is documented in [zap-activation-v2.md](zap-activation-v2.md).
+The original disabled v1 acceptance candidate is described below; v1 remains immutable.
 
 ## Implemented scope
 
@@ -54,7 +57,9 @@ The installed Automation add-on is not needed to accept free-form plans: the
 integration uses a fixed API sequence to make redirect handling explicit.
 
 The existing exact endpoint firewall is extended only for the private loopback
-control channel. DNS, IPv6, raw sockets, AF_UNIX and namespace escape remain denied.
+control channel. DNS, IPv6, raw sockets, AF_UNIX socket creation and namespace escape remain denied.
+The accepted Java compatibility correction allows only anonymous AF_UNIX stream
+socket pairs; those cannot connect to host IPC listeners.
 A new read-only-root holder hook leaves existing Nikto/DNS behavior unchanged.
 ZAP gets a private, 256-MiB tmpfs mount, nosuid/nodev/noexec, for its home, session,
 temporary files, report and bounded Java diagnostics. Its contents never appear

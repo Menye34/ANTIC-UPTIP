@@ -51,7 +51,7 @@ class RecommendedTestRunner:
 
                 # Historical disabled v1 jobs remain queued and are never
                 # silently upgraded to the active release.
-                if job.tool == 'Nikto' and plan['profile_version'] != 2:
+                if job.tool in ('Nikto','OWASP ZAP') and plan['profile_version'] != 2:
                     return False
 
                 # A v2 job is valid only under the exact selected release.

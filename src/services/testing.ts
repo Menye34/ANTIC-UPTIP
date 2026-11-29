@@ -277,7 +277,7 @@ function validRecommendedReceipt(value: RecommendedReceipt, assessmentId: string
   return value && typeof value.id === 'string' && value.assessment_id === assessmentId
     && value.recommendation_id === recommendationId && (value.tool === 'Nikto'
       || value.tool === 'Nmap' && value.profile_id === 'nmap-dns-identification' && value.profile_version === 1
-      || value.tool === 'OWASP ZAP' && value.profile_id === 'zap-http-passive' && value.profile_version === 1)
+      || value.tool === 'OWASP ZAP' && value.profile_id === 'zap-http-passive' && [1, 2].includes(value.profile_version ?? 0))
     && executionStates.includes(value.status) && typeof value.already_requested === 'boolean'
     && value.execution_authorized === false
 }

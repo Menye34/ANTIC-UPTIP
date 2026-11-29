@@ -155,3 +155,33 @@ it('validates activated Nikto planning state without granting execution or enabl
   data.recommendations[0].suggested_tool = 'OWASP ZAP'
   await expect(getRecommendations(assessmentId, new AbortController().signal)).rejects.toThrow()
 })
+
+it('requires explicit confirmation for an accepted integrated ZAP proposal and reads its v2 receipt', async () => {
+  const data: import('../services/testing').RecommendationData = intelligentRecommendationData('Accepted')
+  const zap = data.recommendations[0]
+  zap.suggested_tool = 'OWASP ZAP'; zap.suggested_test = zap.title = 'HTTP Response Passive Assessment'
+  zap.service = 'http'; zap.port = 80
+  zap.execution_status = 'requires_start_review'; zap.tool_integration_status = 'integrated'
+  zap.execution_unavailability_reason = 'explicit_start_required'
+  zap.proposed_test = { id: 'http-response-passive-assessment', version: 1,
+    name: zap.title, tool: 'OWASP ZAP', description: 'Passive response only',
+    profile_id: 'zap-http-passive', definition_digest: 'c'.repeat(64) }
+  const calls = fetcher(url => {
+    if (url.endsWith('/recommendations')) return json(data)
+    if (url.endsWith('/start-readiness')) return json({ ...ready,
+      configured_profile: 'HTTP Response Passive Assessment', endpoint: `http://${zap.target}:80/` })
+    if (url.endsWith('/start')) return json({ ...receipt, tool: 'OWASP ZAP',
+      profile_id: 'zap-http-passive', profile_version: 2 }, 202)
+  })
+  render(<StartRecommendedTest assessmentId={assessmentId} recommendation={zap} csrfToken="csrf"
+    operation="idle" onOperationChange={vi.fn()} onStarted={started} onClose={closed} onExpired={expired} />)
+  expect(await screen.findByText('Ready to Start')).toBeVisible()
+  expect(screen.getByText('OWASP ZAP')).toBeVisible()
+  expect(calls.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Start Test' }))
+  await waitFor(() => expect(started).toHaveBeenCalledOnce())
+  const posts = calls.mock.calls.filter(([, options]) => options?.method === 'POST')
+  expect(posts).toHaveLength(1)
+  expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ snapshot_digest: ready.snapshot_digest })
+  expect(posts[0][1]!.headers).toMatchObject({ 'X-CSRF-Token': 'csrf' })
+})

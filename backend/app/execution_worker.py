@@ -139,7 +139,11 @@ def main(argv=None):
                 python,python_digest,args.zap_java,args.zap_java_sha256,args.zap_installation_sha256))
             zap_adapter.boundary = zap_boundary
             zap_adapter.verify()  # Disconnected startup, version and shutdown only.
-            print('uptip_zap_runtime_verified '+json.dumps({'version':'2.17.0','execution_enabled':False}),flush=True)
+            from .zap_profile import activation as zap_activation
+            selected_zap=zap_activation()['policy']
+            print('uptip_zap_runtime_verified '+json.dumps({'version':'2.17.0',
+                'policy_version':selected_zap['version'],'policy_digest':selected_zap['digest'],
+                'execution_enabled':selected_zap['execution_enabled']}),flush=True)
         except (ValueError,OSError) as error:
             diagnostic=error.diagnostic if isinstance(error,ZapRuntimeUnavailable) else {'reason':'runtime_verification_failed'}
             print('uptip_zap_unavailable '+json.dumps(diagnostic,sort_keys=True),flush=True)
