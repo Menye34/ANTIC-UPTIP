@@ -32,6 +32,12 @@ assert all(int(status[k].strip(),16)==0 for k in ('CapEff','CapPrm','CapInh','Ca
 assert status['NoNewPrivs'].strip()=='1' and os.statvfs('/').f_flag & os.ST_RDONLY
 assert not os.statvfs(WORKSPACE).f_flag & os.ST_RDONLY
 with open(WORKSPACE+'/private-marker','w') as f:f.write('private RAM only')
+a,b=socket.socketpair(socket.AF_UNIX,socket.SOCK_STREAM)
+a.sendall(b'private');assert b.recv(7)==b'private';a.close();b.close()
+for kind in (socket.SOCK_DGRAM,socket.SOCK_SEQPACKET):
+ try:a,b=socket.socketpair(socket.AF_UNIX,kind)
+ except PermissionError:pass
+ else:a.close();b.close();raise AssertionError('forbidden socketpair')
 libc=ctypes.CDLL(None,use_errno=True)
 assert libc.setns(-1,0x40000000)==-1 and ctypes.get_errno()==errno.EPERM
 for call in (lambda:os.setsid(),lambda:os.setpgid(0,0)):

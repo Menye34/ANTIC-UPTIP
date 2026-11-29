@@ -25,7 +25,10 @@ def call(component,kind,action,values=None):
  finally:connection.close()
 
 try:
- argv=[c['java'],'-Xmx512m','-XX:ActiveProcessorCount=2','-XX:+DisableAttachMechanism',
+ argv=[c['java'],'-Xmx512m','-Xss512k','-XX:+UseSerialGC',
+       '-XX:MaxMetaspaceSize=192m','-XX:CompressedClassSpaceSize=64m',
+       '-XX:ReservedCodeCacheSize=64m','-XX:MaxDirectMemorySize=64m',
+       '-XX:ActiveProcessorCount=2','-XX:+DisableAttachMechanism',
        '-XX:-UsePerfData','-Djava.awt.headless=true','-Djava.net.preferIPv4Stack=true',
        '-Djava.io.tmpdir='+c['workspace']+'/tmp','-Duser.home='+c['workspace']+'/home',
        '-jar',c['jar'],'-installdir',c['install'],'-dir',c['workspace']+'/home',
@@ -34,7 +37,7 @@ try:
        '-config','connection.timeoutInSecs=10']
  # No new session/group: the existing supervisor owns this entire job tree.
  diagnostic=os.open(c['workspace']+'/jvm-startup.log',os.O_CREAT|os.O_EXCL|os.O_RDWR|os.O_NOFOLLOW,0o600)
- process=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+ process=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=diagnostic,
                           stderr=diagnostic,env=c['environment'],cwd='/')
  stage='api_ready'
  ready=False
@@ -97,13 +100,16 @@ try:
 except BaseException:
  # Fixed diagnostic only: API keys, response bodies and Java argv never logged.
  reason='runtime_unverified'
- raw=os.pread(diagnostic,4096,0).lower() if diagnostic is not None else b''
+ # Both Java streams stay in private RAM. Only fixed classifications leave it.
+ raw=os.pread(diagnostic,65536,0).lower() if diagnostic is not None else b''
+ flags=[]
  for token,code in [(b'could not reserve enough space','jvm_memory_limit'),
   (b'native memory allocation','jvm_memory_limit'),(b'unrecognized vm option','jvm_option_unsupported'),
   (b'permission denied','runtime_permission_denied'),(b'operation not permitted','runtime_permission_denied'),
   (b'read-only file system','unexpected_workspace_write'),(b'no space left on device','workspace_limit')]:
-  if token in raw:reason=code;break
- print(json.dumps({'stage':stage,'reason':reason,'java_exit':process.poll() if process else None}),file=sys.stderr,flush=True)
+  if token in raw and code not in flags:flags.append(code)
+ if flags:reason=flags[0]
+ print(json.dumps({'stage':stage,'reason':reason,'java_exit':process.poll() if process else None,'failure_flags':flags}),file=sys.stderr,flush=True)
  raise SystemExit(1)
 finally:
  if process is not None and process.poll() is None:

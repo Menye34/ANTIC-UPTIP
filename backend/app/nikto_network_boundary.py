@@ -250,6 +250,10 @@ class NamespaceBoundary:
             if self._poisoned:
                 raise setup_failure('cleanup', AdapterUnavailable('nikto_namespace_cleanup_unverified')) from None
 
+    def socketpair_rules(self, rule, compare):
+        # Default remains deny-all for Nikto and DNS.
+        rule('socketpair')
+
     def launch_context(self, plan):
         endpoint = (plan['target'], plan['port']) if plan else (None, None)
         if not self.enforced or endpoint != self._endpoint:
@@ -295,7 +299,8 @@ class NamespaceBoundary:
                 rule('socket', Compare(0, 1, 2, 0))  # domain != AF_INET
                 rule('socket', Compare(1, 7, 15, 2))  # SOCK_DGRAM, including socket flags
                 rule('socket', Compare(1, 7, 15, 3))  # SOCK_RAW
-                for name in ('socketpair','setns','unshare','ptrace','process_vm_readv','process_vm_writev',
+                self.socketpair_rules(rule, Compare)
+                for name in ('setns','unshare','ptrace','process_vm_readv','process_vm_writev',
                              'pidfd_getfd','mount','umount2','mount_setattr','fsopen','fsmount','move_mount','open_tree','bpf',
                              'io_uring_setup','io_uring_enter','io_uring_register'):
                     rule(name)

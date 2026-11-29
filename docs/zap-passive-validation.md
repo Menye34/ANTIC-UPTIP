@@ -94,3 +94,83 @@ Original JSON and receipt-backed, unverified observations are implemented.
 - `src/services/testing.ts`
 - `src/services/testing.zap.test.ts`
 - `docs/zap-passive-validation.md`
+
+## Kali Java startup compatibility correction
+
+Kali Java 25 acceptance reported `Operation not permitted` in
+`sun.nio.ch.UnixDispatcher.init`, followed by failure to load ZAP's network
+add-on and a separate native-memory allocation failure. OpenJDK's implementation
+uses `socketpair(PF_UNIX, SOCK_STREAM, 0)` for its NIO pre-close descriptor:
+https://github.com/openjdk/jdk/blob/jdk-25-ga/src/java.base/unix/native/libnio/ch/UnixDispatcher.c
+The previous inherited blanket socketpair denial is incompatible with this
+initialization. A real local Java 21 regression reproduces that denial and
+verifies initialization with the corrected filter; Java 25/ZAP acceptance must
+still run on Kali.
+
+The ZAP subclass now permits only anonymous AF_UNIX/SOCK_STREAM/protocol-zero
+pairs (including CLOEXEC/NONBLOCK). Creating Unix sockets remains denied, so
+this does not enable connections to filesystem or abstract host IPC listeners.
+Other pair domains/types/protocols remain denied. Nikto and DNS retain blanket
+socketpair denial. Namespace entry, capability dropping, read-only root,
+private tmpfs, default-deny endpoint firewall, seccomp escape restrictions,
+process groups and cleanup remain unchanged.
+
+The native-memory failure is confirmed, but its precise cause is not established
+by the supplied log. JVM default reservations are a plausible contributor to the
+existing 3 GiB RLIMIT_AS. The candidate retains that hard limit and the 512 MiB
+heap, and explicitly bounds metaspace (192 MiB), class space (64 MiB), code cache
+(64 MiB), direct buffers (64 MiB), thread stack (512 KiB), using Serial GC.
+These bounds are not a guarantee against resource exhaustion on Kali; they
+must pass actual ZAP startup and local HTTP acceptance. No host RAM/swap,
+systemd, database or policy activation is changed.
+
+Both JVM streams now go into the private size-limited RAM log. Failure analysis
+reads at most 64 KiB and emits only fixed stage/reason/exit and allowlisted
+`failure_flags`; keys, arguments and log text never reach normal diagnostics.
+Multiple failures can therefore be reported without hiding a permission error
+behind a memory label.
+
+After importing the correction, run (no operational database or target access):
+
+```bash
+cd ~/ANTIC_Project/UPTIP/frontend
+setpriv --inh-caps=-all --ambient-caps=-all --no-new-privs \
+  env PYTHONPATH=backend UPTIP_ZAP_CONTAINMENT_TEST=1 \
+  .venv/bin/python -m pytest -q -ra -s --tb=short \
+  backend/tests/test_zap_runtime_compatibility.py \
+  backend/tests/test_zap_kali_acceptance.py \
+  -k 'not passive_local_http'
+```
+
+Expected: real filter tests, Java NIO initialization, private-workspace/escape
+checks, disconnected ZAP version/startup/shutdown. If any fail, retain execution
+disabled and share the sanitized diagnostic. The two local HTTP/no-redirect
+cases remain a separate explicit local-fixture opt-in documented above. No
+worker restart is required for these standalone acceptance tests. The immutable
+ZAP v1 policy remains disabled; passing tests alone does not activate execution.
+
+Correction verification in Codex (Python 3.12, Java 21; no ZAP installation):
+
+```bash
+PYTHONPATH=backend python -m pytest -q -ra \
+  backend/tests/test_zap_runtime_compatibility.py \
+  backend/tests/test_zap_integration.py \
+  backend/tests/test_zap_kali_acceptance.py \
+  backend/tests/test_nikto_network_boundary.py \
+  backend/tests/test_nikto_adapter.py \
+  backend/tests/test_nmap_adapter_v2.py \
+  backend/tests/test_recommended_test_consumer.py \
+  backend/tests/test_recommended_test_results.py \
+  backend/tests/test_nmap_profiles.py \
+  backend/tests/test_nmap_dispatch_authorization.py \
+  backend/tests/test_nmap_plan_revalidation.py \
+  backend/tests/test_nmap_execution_binding.py
+```
+
+Result: 134 passed, 16 skipped, one Starlette/httpx deprecation warning.
+Skips: three disposable-PostgreSQL tests, four explicit Kali ZAP acceptance
+cases, nine explicit Kali Nikto containment cases. Real Java NIO and child
+seccomp tests passed. Python compilation and Git whitespace checks passed.
+Frontend tests/build were not rerun: this correction changes no frontend files.
+Full Kali Java 25/ZAP acceptance and local HTTP fixtures remain outstanding;
+this bundle is a compatibility candidate, not production activation approval.

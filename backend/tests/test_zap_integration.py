@@ -308,13 +308,21 @@ def test_missing_malformed_and_duplicate_report_keys_are_not_success(raw):
     with pytest.raises(ValueError):normalize(raw,plan(),receipt(raw))
 
 
-def test_java_failure_diagnostics_never_expose_private_helper_output(monkeypatch,tmp_path):
+@pytest.mark.parametrize('messages,flags',[
+    (b'Could not reserve enough space',['jvm_memory_limit']),
+    (b'Operation not permitted',['runtime_permission_denied']),
+    (b'Operation not permitted\nNative memory allocation',
+     ['jvm_memory_limit','runtime_permission_denied']),
+])
+def test_java_failure_diagnostics_never_expose_private_helper_output(monkeypatch,tmp_path,messages,flags):
     import subprocess,sys,io,os
     class Process:
         returncode=1
         def poll(self):return 1
     def spawn(argv,**kwargs):
-        os.write(kwargs['stderr'],b'api.key=PRIVATE Could not reserve enough space')
+        assert kwargs['stdout']==kwargs['stderr']
+        # Exercise errors beyond the old 4 KiB window as well as both streams.
+        os.write(kwargs['stdout'],b'api.key=PRIVATE '+b'x'*5000+messages)
         return Process()
     monkeypatch.setattr(subprocess,'Popen',spawn)
     stderr=io.StringIO()
@@ -325,7 +333,8 @@ def test_java_failure_diagnostics_never_expose_private_helper_output(monkeypatch
                 'java':'/trusted/java','jar':'/trusted/zap.jar','install':'/trusted/zap',
                 'workspace':str(tmp_path),'version_probe':True,'plan':None,'environment':{}}})
     assert exited.value.code==1
-    assert json.loads(stderr.getvalue())=={'stage':'api_ready','reason':'jvm_memory_limit','java_exit':1}
+    assert json.loads(stderr.getvalue())=={'stage':'api_ready','reason':flags[0],'java_exit':1,
+                                          'failure_flags':flags}
     assert 'PRIVATE' not in stderr.getvalue()
 
 

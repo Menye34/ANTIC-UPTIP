@@ -11,6 +11,16 @@ API_PORT = 8097
 class ZapNetworkBoundary(NamespaceBoundary):
     workspace = None
 
+    def socketpair_rules(self, rule, compare):
+        # Java NIO uses an anonymous AF_UNIX stream pair for pre-close.
+        # It has no pathname/listener and cannot connect to host IPC services.
+        # socket(AF_UNIX, ...) remains forbidden by the inherited filter.
+        rule('socketpair', compare(0, 1, 1, 0))  # domain != AF_UNIX
+        for kind in range(16):
+            if kind != 1:
+                rule('socketpair', compare(1, 7, 15, kind))
+        rule('socketpair', compare(2, 1, 0, 0))  # protocol != 0
+
     def holder_program(self):
         if not self.workspace:raise AdapterUnavailable('zap_workspace_required')
         # New mount inside the child's private mount namespace, after the

@@ -21,6 +21,11 @@ class ZapRuntimeUnavailable(AdapterUnavailable):
                         'runtime_permission_denied','unexpected_workspace_write','workspace_limit')
                     and (value.get('java_exit') is None or type(value.get('java_exit')) is int)):
                 diagnostic={key:value.get(key) for key in diagnostic}
+                flags=value.get('failure_flags')
+                if (isinstance(flags,list) and len(flags)<=5 and all(isinstance(flag,str) and flag in
+                        ('jvm_memory_limit','jvm_option_unsupported','runtime_permission_denied',
+                         'unexpected_workspace_write','workspace_limit') for flag in flags)):
+                    diagnostic['failure_flags']=list(dict.fromkeys(flags))
         except (ValueError,TypeError):pass
         self.diagnostic=diagnostic
         super().__init__('zap_runtime_unverified')
