@@ -775,3 +775,16 @@
 .testing-completion-footer .testing-completion-help { flex: 1; margin: 0 !important; font-size: 13px; color: #475569; line-height: 20px; }
 .testing-completion-footer .testing-completion-actions > button:not(.analyst-create) { background: #eff6ff; color: #2563eb; border-color: #eff6ff; font-size: 14px; font-weight: 600; }
 .testing-completion-footer .testing-completion-actions > .analyst-create { background: #2563eb; color: white; border-color: #2563eb; }
+
+/* TC-01 disabled state, TC-03 confirmation, TC-04 completed state */
+.testing-completion-footer .testing-completion-actions > .analyst-create:disabled { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; opacity: 1; }
+.testing-completion-review[data-confirming="false"][data-completed="false"] .testing-completion-check:nth-child(3) .testing-completion-status[data-state="clear"] { background: #f1f5f9; color: #475569; }
+.testing-completion-check .analyst-link { font-size: 12px; font-weight: 600; padding: 7px 12px; min-height: 32px; }
+.testing-completion-dialog { width: min(520px, calc(100vw - 32px)); padding: 28px; border: 0; box-shadow: 0 12px 32px rgb(0 0 0 / .18); }
+.testing-completion-dialog::backdrop { background: rgb(15 23 42 / .23); }
+.testing-completion-dialog h2 { font-weight: 500; margin: 0 0 16px; }
+.testing-completion-dialog p { line-height: 20px; }
+.testing-completion-dialog ul { display: grid; gap: 6px; padding: 14px 16px; margin: 16px 0; border-radius: 8px; }
+.testing-completion-dialog li { font-size: 13px; line-height: 20px; color: #1e293b; }
+.testing-completion-dialog .testing-completion-actions > button:first-child { background: #eff6ff; border-color: #eff6ff; color: #2563eb; font-weight: 600; }
+@media (min-width: 900px) { .testing-completion-dialog { margin: min(300px, 22vh) auto auto; left: 240px; right: 0; } .testing-completion-dialog::backdrop { clip-path: inset(64px 0 0 240px); } }
