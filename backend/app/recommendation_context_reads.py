@@ -11,7 +11,8 @@ from .models import (Assessment, AssessmentTarget, BaselineExecutionRequest,
                      TestingRecommendationDecision)
 from .recommended_test_queue import RecommendedTestJob
 from .recommendation_review_models import RecommendationReviewEvent
-from .recommendation_context import build_context, TestHistory, ReviewHistory
+from .recommendation_context import (build_context, TestHistory, ReviewHistory,
+                                     VerifiedRecommendationResult)
 from .testing_completion_service import trusted_recommendation_observations
 
 
@@ -43,13 +44,14 @@ def load_context(db, assessment_id, user):
         AssessmentTarget.scope_status == "in_scope",
         AssessmentTarget.scope_revision == assessment.scope_revision,
     )).all()
+    recommended_rows = tuple(trusted_recommended(db, assessment.id))
     context = build_context(
         assessment_id=assessment.id, scope_revision=assessment.scope_revision,
         authorized_target_ids=targets,
         baseline_observations=trusted_recommendation_observations(db, assessment.id),
         recommended_observations=(
             recommended_reference(obs, job, processing)
-            for obs, job, processing in trusted_recommended(db, assessment.id)
+            for obs, job, processing in recommended_rows
         ),
     )
 
@@ -77,6 +79,20 @@ def load_context(db, assessment_id, user):
         TestingRecommendationDecision.recommendation_id,
         TestingRecommendationDecision.decision,
     ).where(TestingRecommendationDecision.assessment_id == assessment.id)).all()
+    allowed = {str(target) for target in targets}
+    verified_results = tuple(sorted((
+        VerifiedRecommendationResult(
+            str(job.recommendation_id), str(job.id), str(job.target_id),
+            job.profile_id, job.scope_revision, str(obs.id),
+            f"recommended:{job.id}:{processing.output_digest}",
+            obs.observation_type,
+        )
+        for obs, job, processing in recommended_rows
+        if str(job.target_id) in allowed
+        and job.scope_revision == assessment.scope_revision
+        and job.recommendation_id
+    ), key=lambda item: (item.execution_id, item.observation_id)))
     return replace(context, tests=tuple(tests),
+                   verified_results=verified_results,
                    reviews=tuple(latest[key] for key in sorted(latest)),
                    decisions=tuple(sorted((key, value) for key, value in decisions)))
