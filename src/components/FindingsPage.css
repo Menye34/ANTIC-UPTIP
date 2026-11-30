@@ -285,3 +285,14 @@
     animation: none;
   }
 }
+
+/* Consolidated findings layout */
+@media (min-width: 1250px) {
+  .findings-metrics { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 16px; }
+}
+.findings-metrics .analyst-card { min-width: 0; overflow-wrap: anywhere; }
+.findings-classification { margin-top: 18px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
+.findings-classification .findings-fields { margin: 8px 0; }
+.findings-source-evidence { border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; font-size: 13px; }
+.findings-source-evidence > summary { cursor: pointer; font-weight: 600; }
+.findings-source-evidence > summary::marker { color: #64748b; }
