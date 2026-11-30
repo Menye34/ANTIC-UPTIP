@@ -145,7 +145,7 @@ describe('Analyst dashboard navigation', () => {
     )
   })
 
-  it('keeps unsupported destination pages disabled', () => {
+  it('links Audit Log while keeping unsupported finding navigation disabled', () => {
     show({
       status: 'ready',
       data: {
@@ -168,10 +168,8 @@ describe('Analyst dashboard navigation', () => {
       main.getByRole('link', { name: 'View all assessments' })
     ).toHaveAttribute('href', '/analyst/assessments')
 
-    for (const name of [
-      'View Audit Log',
-      'View Findings',
-    ]) {
+    expect(main.getByRole('link', { name: 'View Audit Log' })).toHaveAttribute('href', '/analyst/audit-log')
+    for (const name of ['View Findings']) {
       expect(
         main.getByRole('button', { name })
       ).toBeDisabled()

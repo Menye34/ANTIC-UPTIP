@@ -66,7 +66,7 @@ it('renders the completion snapshot in all metrics and exactly four review rows'
   expect(screen.getByRole('region', { name: 'Completed' })).toHaveTextContent('Completed1')
   expect(screen.getByRole('region', { name: 'Failed' })).toHaveTextContent('Failed0')
   expect(document.querySelectorAll('.testing-completion-check')).toHaveLength(4)
-  expect(screen.getByText(/A verified candidate findings count is not available yet/)).toBeVisible()
+  expect(screen.getByLabelText('Results Summary').querySelector('strong')).toHaveTextContent('—')
 })
 
 it.each([false, true])('applies creator capability without changing factual readiness: creator=%s', async creator => {
@@ -313,11 +313,7 @@ it.each([0, 1, 4])(
       name: 'Ready to complete',
     })
 
-    const message = count === 0
-      ? 'No candidate findings were identified.'
-      : `${count} candidate finding${count === 1 ? '' : 's'} identified for review in the Findings stage.`
-
-    expect(screen.getByText(message)).toBeVisible()
+    expect(screen.getByText('Findings').parentElement).toHaveTextContent(String(count))
   }
 )
 
@@ -372,4 +368,18 @@ it('does not expose Findings navigation before completion', async () => {
     name: 'Continue to Findings',
   })).not.toBeInTheDocument()
   expect(navigate).not.toHaveBeenCalled()
+})
+
+it('shows backend multi-tool observation, deduplicated finding and review counts in confirmation', async () => {
+  const value = completionReview()
+  value.summary.recorded_observations = 10
+  value.summary.candidate_findings = 7
+  value.summary.findings_needing_review = 2
+  setup(value)
+  await screen.findByRole('heading', { name: 'Ready to complete' })
+  const summary = screen.getByLabelText('Results Summary')
+  expect(summary).toHaveTextContent('Recorded Observations10')
+  expect(summary).toHaveTextContent('Findings7')
+  expect(summary).toHaveTextContent('Needs Review2')
+  expect(await open()).toHaveTextContent('7 findings ready for review')
 })

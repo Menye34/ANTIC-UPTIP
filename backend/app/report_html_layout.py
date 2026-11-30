@@ -12,6 +12,8 @@ SEVERITY_COLORS = {
     "High": "#DC2626",
     "Medium": "#D97706",
     "Low": "#2563EB",
+    "Informational": "#64748B",
+    "Unclassified": "#475569",
 }
 
 NUMBERED_SUBSECTIONS = (

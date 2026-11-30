@@ -407,3 +407,13 @@
 .findings-assistant-body form label:empty + .findings-ask { margin-top: 0; }
 .findings-earlier { border-top: 0; padding-top: 0; gap: 6px; }
 .findings-ai-warning { background: #fef3c7; border-color: #fcd34d; padding: 12px 14px; }
+
+.findings-severity.informational { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
+.findings-severity.unclassified { color: #475569; background: #f8fafc; border-color: #94a3b8; }
+.findings-classification { overflow-x: auto; }
+.findings-source-evidence + .findings-source-evidence { margin-top: 12px; }
+.findings-source-evidence > div { padding: 12px; border-top: 1px solid #e2e8f0; }
+.findings-edit-panel { display: flex; flex-direction: column; }
+.findings-edit-panel:not([open]) { display: none; }
+.findings-edit-panel > header { flex: none; }
+.findings-edit-body { overflow-y: auto; min-height: 0; }

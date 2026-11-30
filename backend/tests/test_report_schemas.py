@@ -149,6 +149,8 @@ def test_severity_statistics(snapshot_data):
         "High": 1,
         "Medium": 2,
         "Low": 1,
+        "Informational": 0,
+        "Unclassified": 0,
     }
 
 

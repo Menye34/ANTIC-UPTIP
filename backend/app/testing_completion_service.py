@@ -37,6 +37,7 @@ class CompletionState:
     receipt: dict | None
     review_events: list = field(default_factory=list)
     candidate_identities: tuple[str, ...] | None = None
+    result_summary: dict | None = None
 
 
 def aggregate(model, fields):
@@ -119,7 +120,23 @@ def load_state(db, assessment_id, user):
     return CompletionState(str(row['id']), row['name'], row['status'], str(row['creator_id']),
                            row['scope_revision'], (row['executions'] or []) + (row['recommended'] or []), row['attempts'] or [],
                            (row['processing'] or []) + (row['recommended_processing'] or []), row['observations'] or [], row['decisions'] or [], row['receipt'], row['review_events'] or [],
-                           tuple(sorted(candidate_keys(db, row['id']))))
+                           tuple(sorted(candidate_keys(db, row['id']))), result_summary(db, row['id'], row['status']))
+
+
+
+def result_summary(db, assessment_id, lifecycle):
+    from .findings_pipeline import trusted_recommended, candidates, groups, classification
+    from .findings_models import ConsolidatedFinding
+    baseline = trusted_recommendation_observations(db, assessment_id)
+    recorded = sum(not o.is_partial for o in baseline) + len(trusted_recommended(db, assessment_id))
+    if lifecycle == 'Finding Review':
+        from .finding_views import view
+        rows = db.scalars(select(ConsolidatedFinding).where(ConsolidatedFinding.assessment_id == assessment_id)).all()
+        needs_review = sum(view(db, f)['review_status'] == 'Needs Review' for f in rows)
+    else:
+        needs_review = sum(classification(items)['review_status'] == 'Needs Review'
+                           for items in groups(candidates(db, assessment_id)).values())
+    return {'recorded_observations': recorded, 'findings_needing_review': needs_review}
 
 
 def lock_inputs(db, assessment_id):
@@ -267,11 +284,13 @@ def calculate_summary(state):
                'processing_errors': errors, 'processing_pending': pending_processing, 'missing_processing': missing,
                'recommendation_count': len(recommendations), 'pending_recommendation_ids': pending,
                'reviewed_recommendations': decisions['reviewed'], 'deferred_recommendations': decisions['deferred'],
-               'decision_counts': decisions, 'candidate_findings': (
+               'decision_counts': decisions, 'recorded_observations': None, 'findings_needing_review': None, 'candidate_findings': (
                    len(state.candidate_identities)
                    if state.candidate_identities is not None
                    else None
                ), 'blockers': blockers}
+    if state.result_summary is not None:
+        summary.update(state.result_summary)
     return summary, recommendations, details
 
 

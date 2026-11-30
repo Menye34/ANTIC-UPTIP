@@ -44,9 +44,11 @@ def setup_context(monkeypatch, finding):
         context, "baseline_candidates", baseline
     )
     monkeypatch.setattr(
-        context, "nikto_candidates", nikto
+        context, "recommended_candidates", nikto
     )
 
+    from app import finding_views
+    monkeypatch.setattr(finding_views, 'effective', lambda db, f: {})
     user = SimpleNamespace(id=uuid4())
 
     return db, user, baseline, nikto
@@ -69,11 +71,9 @@ def nikto_record(finding, key=None):
         data={"message": "CSP header missing"},
     )
 
-    return (
-        observation,
-        key if key is not None else finding.identity_key,
-        fields(finding),
-    )
+    return {'observation': observation, 'key': key if key is not None else finding.identity_key,
+            'tool': 'Nikto', 'fields': {**fields(finding), 'observed_condition': 'CSP header missing'}}
+
 
 
 def retrieve(finding, setup_context):
@@ -190,7 +190,7 @@ def test_nikto_evidence_retrieval(finding, setup_context):
 
     evidence = result["evidence"][0]
 
-    assert evidence["observation_id"] == str(record[0].id)
+    assert evidence["observation_id"] == str(record['observation'].id)
     assert evidence["source"] == "Nikto"
     assert evidence["content"] == "CSP header missing"
     assert evidence["exploitation_confirmed"] is False
@@ -269,7 +269,7 @@ def test_evidence_content_limit(finding, setup_context):
     _, _, _, nikto = setup_context
 
     record = nikto_record(finding)
-    record[0].data["message"] = "x" * 2000
+    record["fields"]["observed_condition"] = "x" * 2000
     nikto.return_value = [record]
 
     result = retrieve(finding, setup_context)

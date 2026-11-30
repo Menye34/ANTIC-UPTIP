@@ -26,6 +26,8 @@ Severity = Literal[
     "High",
     "Medium",
     "Low",
+    "Informational",
+    "Unclassified",
 ]
 
 REPORT_TYPE_LABELS = {
@@ -254,5 +256,7 @@ class ReportSnapshot(ReportSchema):
                 "High",
                 "Medium",
                 "Low",
+                "Informational",
+                "Unclassified",
             )
         }

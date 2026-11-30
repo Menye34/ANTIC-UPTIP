@@ -5,11 +5,13 @@ import './FindingsPage.css'
 import { askFindingAI, getFindingAIHistory } from '../services/findingAI'
 import type { AIRequest, AIResponse, AIHistoryEntry } from '../services/findingAI'
 import { getFindingsOverview, getFindingDetail } from '../services/findings'
+import { updateFinding, getFindingOutput } from '../services/findings'
 import type { FindingSummary, FindingDetail } from '../services/findings'
 
-export type FindingSeverity = 'Critical' | 'High' | 'Medium' | 'Low'
+export type FindingSeverity = 'Critical' | 'High' | 'Medium' | 'Low' | 'Informational' | 'Unclassified'
 export type ConsolidatedFinding = {
   id: string; title: string; severity: FindingSeverity; affectedTarget: string; source: string
+  classifications?: FindingDetail['classifications']; evidence?: FindingDetail['evidence']; severityReason?: string; analystNotes?: string; revision?: number
   sources?: string[]; reviewStatus?: 'Needs Review' | 'Reviewed' | 'Not Required'
   sourceTest: string; description: string; impact: string; securityControl: string
   observedCondition: string; detectedIssue: string; remediation: string; originalToolOutput?: string
@@ -21,8 +23,8 @@ type Props = {
   /** Optional test fixture; production fetches assessment-scoped findings from the API. */
   findings?: ConsolidatedFinding[]
 }
-const levels: FindingSeverity[] = ['Critical', 'High', 'Medium', 'Low']
-const displayLevels = [...levels, 'Informational', 'Unclassified'] as const
+const levels: FindingSeverity[] = ['Critical', 'High', 'Medium', 'Low', 'Informational', 'Unclassified']
+const displayLevels = levels
 
 export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, onTesting, onReport, findingId, onFinding, onBack, findings: suppliedFindings }: Props) {
   const expiredReported = useRef(false)
@@ -108,14 +110,14 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
           new Set(result.findings.map(f => f.id)).size !== result.findings.length ||
           !result.counts ||
           levels.some(level =>
-            !Number.isSafeInteger(result.counts[level]) ||
-            result.counts[level] !== result.findings.filter(
+            !Number.isSafeInteger(result.counts[level] ?? 0) ||
+            (result.counts[level] ?? 0) !== result.findings.filter(
               f => f.severity === level
             ).length
           )) throw new Error('Invalid findings response')
       setApiFindings(result.findings.map((f: FindingSummary) => ({
         id: f.id, title: f.title, severity: f.severity, affectedTarget: f.affected_target,
-        source: f.source, sourceTest: '', description: '', impact: '',
+        source: f.source, sources: f.sources, reviewStatus: f.review_status, revision: f.revision, sourceTest: '', description: '', impact: '',
         securityControl: '', observedCondition: '', detectedIssue: '', remediation: '',
       })))
     }).catch((failure: unknown) => {
@@ -149,7 +151,8 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
           )) throw new Error('Invalid finding detail')
       setFindingDetail({
         id: f.id, title: f.title, severity: f.severity, affectedTarget: f.affected_target,
-        source: f.source, sourceTest: f.source_test, description: f.description,
+        source: f.source, sources: f.sources, reviewStatus: f.review_status, revision: f.revision,
+        classifications: f.classifications, evidence: f.evidence, severityReason: f.severity_reason, analystNotes: f.analyst_notes, sourceTest: f.source_test, description: f.description,
         impact: f.impact, securityControl: f.security_control,
         observedCondition: f.observed_condition, detectedIssue: f.detected_issue,
         remediation: f.remediation,
@@ -439,7 +442,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
       <section className="analyst-card"><h2>Finding Information</h2><dl className="findings-fields three">
         <div><dt>Severity</dt><dd>{selected.severity}</dd></div><div><dt>Sources</dt><dd>{(selected.sources ?? [selected.source]).join(", ")}</dd></div>
         <div><dt>Review Status</dt><dd>{selected.reviewStatus ?? "Not available"}</dd></div></dl>
-        <div className="findings-classification"><h2>Severity Classification</h2><table><thead><tr><th>Detection Source</th><th>Reported Severity</th><th>Confidence</th></tr></thead><tbody>{(selected.sources ?? [selected.source]).map(source => <tr key={source}><td>{source}</td><td>Not available</td><td>Not available</td></tr>)}</tbody></table><p>Original classification metadata is not available.</p></div></section>
+        <div className="findings-classification"><h2>Severity Classification</h2><table><thead><tr><th>Detection Source</th><th>Reported Severity</th><th>Confidence</th></tr></thead><tbody>{selected.classifications?.length ? selected.classifications.map(row => <tr key={row.observation_id}><td>{row.source}</td><td>{row.reported_severity ?? 'Not provided'}</td><td>{row.confidence === null ? 'Not provided' : ['False positive', 'Low', 'Medium', 'High', 'Confirmed by scanner'][row.confidence]}</td></tr>) : (selected.sources ?? [selected.source]).map(source => <tr key={source}><td>{source}</td><td>Not available</td><td>Not available</td></tr>)}</tbody></table><p>{selected.severityReason ?? 'Original classification metadata is not available.'}</p></div></section>
       <div className="findings-two">
         <section className="analyst-card"><h2>Description</h2><p>{selected.description}</p></section>
         <section className="analyst-card"><h2>Potential Impact</h2><p>{selected.impact}</p></section>
@@ -449,21 +452,20 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
         <div><dt>Security Control</dt><dd>{selected.securityControl}</dd></div>
         <div><dt>Observed Condition</dt><dd>{selected.observedCondition}</dd></div></dl></section>
       <section className="analyst-card"><h2>Supporting Evidence</h2>
-        <details className="findings-source-evidence"><summary>{selected.source}</summary><dl className="findings-fields evidence"><div><dt>Detected Issue</dt><dd><strong>{selected.detectedIssue}</strong></dd></div>
-          <div><dt>Detection Source</dt><dd><strong>{selected.source}</strong><p>{selected.sourceTest}</p></dd></div></dl>
-        <details className="findings-tool-output"><summary>Original Tool Output</summary>
-          {selected.originalToolOutput ? <pre>{selected.originalToolOutput}</pre> : <p>Original tool output is not attached to this finding.</p>}
-        </details></details></section>
+        {selected.evidence?.length ? [...new Set(selected.evidence.map(e => e.source))].map(source => <details className="findings-source-evidence" key={source}><summary>{source}</summary>
+          {selected.evidence!.filter(e => e.source === source).map(e => <div key={e.observation_id}><dl className="findings-fields evidence"><div><dt>Detected Issue</dt><dd>{e.detected_issue}</dd></div><div><dt>Source Test</dt><dd>{e.source_test}</dd></div></dl><p>{e.content}</p><OriginalFindingOutput assessmentId={assessmentId} url={e.original_output_url} onExpired={reportExpiry} /></div>)}
+        </details>) : <details className="findings-source-evidence"><summary>{selected.source}</summary><dl className="findings-fields evidence"><div><dt>Detected Issue</dt><dd><strong>{selected.detectedIssue}</strong></dd></div><div><dt>Detection Source</dt><dd><strong>{selected.source}</strong><p>{selected.sourceTest}</p></dd></div></dl><details className="findings-tool-output"><summary>Original Tool Output</summary>{selected.originalToolOutput ? <pre>{selected.originalToolOutput}</pre> : <p>Original tool output is not attached to this finding.</p>}</details></details>}
+      </section>
       <section className="analyst-card"><h2>Remediation</h2><p>{selected.remediation}</p></section>
-      <section className="analyst-card findings-notes"><header><h2>Analyst Notes</h2><button type="button" className="findings-text-button" disabled={!inReview} onClick={() => setEditOpen(true)}>Add Note</button></header><p>Analyst notes are not available from the current API.</p></section>
+      <section className="analyst-card findings-notes"><header><h2>Analyst Notes</h2><button type="button" className="findings-text-button" disabled={!inReview} onClick={() => setEditOpen(true)}>Add Note</button></header><p>{selected.analystNotes || 'No notes yet. Add your own observations about this finding.'}</p></section>
       <section className="analyst-card"><h2>AI Assistance</h2><button type="button" className="analyst-create" onClick={() => setAssistantOpen(true)}>Ask AI About This Finding</button></section>
-      {editOpen && <EditFindingPanel key={selected.id} finding={selected} onClose={() => setEditOpen(false)} />}
+      {editOpen && <EditFindingPanel key={selected.id} finding={selected} assessmentId={assessmentId} csrfToken={csrfToken} onExpired={reportExpiry} onSaved={() => { setEditOpen(false); setRetry(n => n + 1) }} onClose={() => setEditOpen(false)} />}
       {assistantOpen && <div className="findings-overlay" onClick={closeAssistant}>
         <aside ref={assistantPanelRef} tabIndex={-1} className="findings-assistant" role="dialog" aria-modal="true" aria-label="AI Assistant" onClick={event => event.stopPropagation()}>
           <header><h2>AI Assistant</h2><button type="button" aria-label="Close AI Assistant" onClick={closeAssistant}>×</button></header>
           <div className="findings-assistant-body">
             <div className="findings-assistant-context"><small>About this finding</small><strong>{selected.title}</strong>
-              <p><span className={`findings-severity ${selected.severity.toLowerCase()}`}>{selected.severity}</span> {selected.affectedTarget} · {selected.source}</p></div>
+              <p><span className={`findings-severity ${selected.severity.toLowerCase()}`}>{selected.severity}</span> {selected.affectedTarget} · {(selected.sources ?? [selected.source]).join(', ')}</p></div>
             {!selectedQuestion && <div className="findings-assistant-note"><strong>AI-generated advice</strong><p>It uses only this finding and its evidence. It never changes the finding or the tool results. Review the advice before you act on it.</p></div>}
             {selectedQuestion && aiResponse?.status !== "unavailable" && (
               <p className="findings-assistant-query">
@@ -693,7 +695,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
           <label><span className="sr-only">Severity</span><select value={severity} onChange={event => setSeverity(event.target.value)}>
             <option value="">Severity</option>{levels.map(level => <option key={level}>{level}</option>)}</select></label>
           <label><span className="sr-only">Source</span><select value={source} onChange={event => setSource(event.target.value)}>
-            <option value="">Source</option>{sources.map(item => <option key={item}>{item}</option>)}</select></label><label><span className="sr-only">Review Status</span><select value={reviewStatus} onChange={event => setReviewStatus(event.target.value)} disabled={!findings.some(f => f.reviewStatus !== undefined)} title="Review status requires classification metadata"><option value="">Review Status</option><option>Needs Review</option><option>Reviewed</option></select></label></div>
+            <option value="">Source</option>{sources.map(item => <option key={item}>{item}</option>)}</select></label><label><span className="sr-only">Review Status</span><select value={reviewStatus} onChange={event => setReviewStatus(event.target.value)} disabled={!findings.some(f => f.reviewStatus !== undefined)} title="Review status requires classification metadata"><option value="">Review Status</option><option>Needs Review</option><option>Reviewed</option><option>Not Required</option></select></label></div>
         <div className="findings-table-scroll"><table><thead><tr><th>Finding</th><th>Affected Target</th><th>Severity</th><th>Sources</th><th>Action</th></tr></thead>
           <tbody>{filtered.map(f => <tr key={f.id}><td><strong>{f.title}</strong>{f.reviewStatus === "Needs Review" && <small className="findings-review-indicator">Needs Review</small>}</td><td>{f.affectedTarget}</td>
             <td>{f.severity}</td><td>{(f.sources ?? [f.source]).join(", ")}</td><td><button type="button" className="findings-text-button" disabled={!onFinding} onClick={() => onFinding?.(f.id)}>View Details</button></td></tr>)}</tbody></table></div>
@@ -730,20 +732,28 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
   </div>
 }
 
-function EditFindingPanel({ finding, onClose }: { finding: ConsolidatedFinding; onClose: () => void }) {
+function EditFindingPanel({ finding, assessmentId, csrfToken, onExpired, onSaved, onClose }: {
+  finding: ConsolidatedFinding; assessmentId: string; csrfToken: string; onExpired: () => void; onSaved: () => void; onClose: () => void
+}) {
   const [severity, setSeverity] = useState<string>(finding.severity)
   const [reason, setReason] = useState('')
   const [impact, setImpact] = useState(finding.impact)
   const [remediation, setRemediation] = useState(finding.remediation)
-  const [notes, setNotes] = useState('')
+  const [notes, setNotes] = useState(finding.analystNotes ?? '')
   const [submitted, setSubmitted] = useState(false)
   const [blocked, setBlocked] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const pending = useRef(false)
+  const action = useRef<AbortController | null>(null)
+  useEffect(() => () => action.current?.abort(), [])
   const dialog = useRef<HTMLDialogElement>(null)
   const changedSeverity = severity !== finding.severity
-  const dirty = changedSeverity || impact !== finding.impact || remediation !== finding.remediation || notes !== ''
+  const dirty = changedSeverity || impact !== finding.impact || remediation !== finding.remediation || notes !== (finding.analystNotes ?? '')
   const reasonError = submitted && changedSeverity && !reason.trim()
   const remediationError = submitted && !remediation.trim()
   function cancel() {
+    if (pending.current) return
     if (!dirty || window.confirm('Discard unsaved changes?')) onClose()
   }
   useEffect(() => {
@@ -753,22 +763,67 @@ function EditFindingPanel({ finding, onClose }: { finding: ConsolidatedFinding; 
   }, [])
   return <dialog ref={dialog} className="findings-edit-panel" aria-labelledby="finding-edit-title" onCancel={event => { event.preventDefault(); cancel() }}>
     <header><h2 id="finding-edit-title">Edit Finding</h2><button type="button" aria-label="Close Edit Finding" onClick={cancel}>×</button></header>
-    <form className="findings-edit-body" noValidate onSubmit={event => {
+    <form className="findings-edit-body" noValidate onSubmit={async event => {
       event.preventDefault()
       setSubmitted(true)
-      setBlocked(!(changedSeverity && !reason.trim()) && Boolean(remediation.trim()))
+      if (pending.current || blocked || changedSeverity && !reason.trim() || !remediation.trim() || !csrfToken) return
+      pending.current = true; setSaving(true); setSaveError('')
+      const controller = new AbortController(); action.current = controller
+      try {
+        const receipt = await updateFinding(assessmentId, finding.id, { expected_revision: finding.revision ?? 0,
+          severity, impact, remediation, analyst_notes: notes, reason }, csrfToken, controller.signal)
+        const saved = await getFindingDetail(assessmentId, finding.id, controller.signal)
+        if (saved.id !== finding.id || receipt.id !== finding.id || saved.revision !== receipt.revision
+            || saved.severity !== severity || saved.impact !== impact.trim() || saved.remediation !== remediation.trim()
+            || saved.analyst_notes !== notes.trim()) throw new Error('Saved revision not verified')
+        if (!controller.signal.aborted) onSaved()
+      } catch (failure) {
+        if (controller.signal.aborted) return
+        if (failure instanceof AssessmentRequestError && failure.status === 401) onExpired()
+        setBlocked(true)
+        setSaveError(failure instanceof AssessmentRequestError && failure.status === 409
+          ? 'This finding changed. Close and reload before editing again.'
+          : 'Save outcome is unverified. Close and reload the finding before submitting again.')
+      } finally { pending.current = false; if (!controller.signal.aborted) setSaving(false) }
     }}>
       <div className="findings-edit-notice"><strong>Finding severity is editable.</strong><p>Original scanner results are preserved. Severity changes require justification and are recorded in the Audit Log.</p></div>
       <div className="findings-edit-severity">
-        <p>Original scanner severity: Not available</p>
-        <label>Severity<select value={severity} onChange={event => { setSeverity(event.target.value); setBlocked(false) }}>{displayLevels.map(level => <option key={level}>{level}</option>)}</select></label>
-        {changedSeverity && <label>Reason for Severity Change *<input value={reason} required aria-invalid={reasonError} onChange={event => { setReason(event.target.value); setBlocked(false) }} placeholder="Explain why the severity has been changed." />{reasonError && <span role="alert">A reason is required when changing severity.</span>}</label>}
+        <p>Original scanner severity: {(finding.classifications ?? []).map(c => `${c.source}: ${c.reported_severity ?? 'Not provided'}`).join('; ') || 'Not available'}</p>
+        <label>Severity<select value={severity} onChange={event => { setSeverity(event.target.value) }}>{displayLevels.map(level => <option key={level}>{level}</option>)}</select></label>
+        {changedSeverity && <label>Reason for Severity Change *<input value={reason} required aria-invalid={reasonError} onChange={event => { setReason(event.target.value) }} placeholder="Explain why the severity has been changed." />{reasonError && <span role="alert">A reason is required when changing severity.</span>}</label>}
       </div>
-      <label>Potential Impact<textarea value={impact} onChange={event => { setImpact(event.target.value); setBlocked(false) }} /></label>
-      <label>Remediation<textarea value={remediation} required aria-invalid={remediationError} onChange={event => { setRemediation(event.target.value); setBlocked(false) }} placeholder="Describe how to fix this finding…" />{remediationError && <span role="alert">Remediation cannot be empty.</span>}</label>
-      <label>Analyst Notes<textarea value={notes} onChange={event => { setNotes(event.target.value); setBlocked(false) }} placeholder="Add your own observations about this finding…" /></label>
-      {blocked && <p role="alert" className="findings-edit-unavailable">Changes have not been saved. Finding updates require backend integration.</p>}
-      <div className="findings-edit-actions"><button type="button" className="findings-edit-secondary" onClick={cancel}>Cancel</button><button type="submit" className="analyst-create" disabled={!dirty}>Save Changes</button></div>
+      <label>Potential Impact<textarea value={impact} onChange={event => { setImpact(event.target.value) }} /></label>
+      <label>Remediation<textarea value={remediation} required aria-invalid={remediationError} onChange={event => { setRemediation(event.target.value) }} placeholder="Describe how to fix this finding…" />{remediationError && <span role="alert">Remediation cannot be empty.</span>}</label>
+      <label>Analyst Notes<textarea value={notes} onChange={event => { setNotes(event.target.value) }} placeholder="Add your own observations about this finding…" /></label>
+      {saveError && <p role="alert">{saveError}</p>}
+      <div className="findings-edit-actions"><button type="button" className="findings-edit-secondary" onClick={cancel}>Cancel</button><button type="submit" className="analyst-create" disabled={!dirty || saving || blocked || !csrfToken}>{saving ? 'Saving…' : 'Save Changes'}</button></div>
     </form>
   </dialog>
+}
+
+
+function OriginalFindingOutput({ assessmentId, url, onExpired }: { assessmentId: string; url: string; onExpired: () => void }) {
+  const [content, setContent] = useState<string>()
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const action = useRef<AbortController | null>(null)
+  const pending = useRef(false)
+  useEffect(() => () => action.current?.abort(), [])
+  async function load() {
+    if (pending.current || content !== undefined) return
+    pending.current = true; setLoading(true); setError('')
+    const controller = new AbortController(); action.current = controller
+    try {
+      const text = await getFindingOutput(assessmentId, url, controller.signal)
+      if (!controller.signal.aborted) setContent(text)
+    } catch (failure) {
+      if (controller.signal.aborted) return
+      if (failure instanceof AssessmentRequestError && failure.status === 401) onExpired()
+      setError('Original tool output could not be verified.')
+    } finally { pending.current = false; if (!controller.signal.aborted) setLoading(false) }
+  }
+  return <details className="findings-tool-output" onToggle={event => { if (event.currentTarget.open) void load() }}>
+    <summary>Original Tool Output</summary>
+    {loading ? <p role="status">Loading original output…</p> : error ? <p role="alert">{error}<button type="button" onClick={() => void load()}>Retry</button></p> : content !== undefined ? <pre>{content}</pre> : null}
+  </details>
 }

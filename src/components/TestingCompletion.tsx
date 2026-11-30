@@ -268,9 +268,9 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
       </section>}
       <section className="testing-completion-summary"><h3>Results Summary</h3>
       <div className="testing-completion-results" aria-label="Results Summary">
-        {['Recorded Observations', 'Findings', 'Needs Review'].map(label => (
+        {([['Recorded Observations', s!.recorded_observations], ['Findings', s!.candidate_findings], ['Needs Review', s!.findings_needing_review]] as const).map(([label, value]) => (
           <section className="analyst-card" key={label}>
-            <p>{label}</p><strong aria-label="Not available">—</strong>
+            <p>{label}</p><strong aria-label={value == null ? 'Not available' : undefined}>{value ?? '—'}</strong>
           </section>
         ))}
       </div>
@@ -289,7 +289,7 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
       <p>This ends the testing phase for {confirmation?.assessment_name}. No new tests will start, and the assessment moves to Finding Review.</p>
       <ul><li>{confirmation?.summary.counts.Completed ?? '—'} tests completed</li>
         <li>{confirmation?.summary.decision_counts.pending_completion ?? '—'} recommendations waiting for a decision</li>
-        <li>Findings will be reviewed in the next stage</li></ul>
+        <li>{confirmation?.summary.candidate_findings == null ? 'Findings will be reviewed in the next stage' : `${confirmation.summary.candidate_findings} findings ready for review`}</li></ul>
       <div className="testing-completion-actions">
         <button type="button" disabled={submitting} onClick={cancelConfirmation}>Cancel</button>
         <button type="button" className="analyst-create" disabled={submitting || !canBegin || !confirmation}

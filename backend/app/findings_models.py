@@ -12,7 +12,7 @@ class ConsolidatedFinding(Base):
     __table_args__ = (
         UniqueConstraint('assessment_id', 'identity_key', name='uq_finding_assessment_identity'),
         UniqueConstraint('id', 'assessment_id', name='uq_finding_assessment'),
-        CheckConstraint("severity IN ('Critical','High','Medium','Low')", name='ck_finding_severity'),
+        CheckConstraint("severity IN ('Critical','High','Medium','Low','Informational','Unclassified')", name='ck_finding_severity'),
         CheckConstraint("btrim(title)<>'' AND btrim(identity_key)<>'' AND btrim(rule_version)<>''", name='ck_finding_identity'),
         Index('ix_findings_assessment_severity', 'assessment_id', 'severity'),
     )
@@ -20,6 +20,7 @@ class ConsolidatedFinding(Base):
     assessment_id: Mapped[UUID] = mapped_column(ForeignKey('assessments.id'), nullable=False)
     identity_key: Mapped[str] = mapped_column(String(64), nullable=False)
     rule_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    classification: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default='{}')
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     severity: Mapped[str] = mapped_column(String(16), nullable=False)
     affected_target: Mapped[str] = mapped_column(String(1024), nullable=False)
@@ -81,3 +82,22 @@ class FindingRecommendedObservation(Base):
     match_reason: Mapped[str] = mapped_column(
         String(80), nullable=False
     )
+
+
+class FindingRevision(Base):
+    """Append-only analyst overlay; original finding and tool evidence stay intact."""
+    __tablename__ = 'finding_revisions'
+    __table_args__ = (
+        ForeignKeyConstraint(['finding_id', 'assessment_id'], ['consolidated_findings.id', 'consolidated_findings.assessment_id']),
+        UniqueConstraint('finding_id', 'revision', name='uq_finding_revision'),
+        CheckConstraint('revision > 0', name='ck_finding_revision_positive'),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    finding_id: Mapped[UUID] = mapped_column(nullable=False)
+    assessment_id: Mapped[UUID] = mapped_column(ForeignKey('assessments.id'), nullable=False)
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey('users.id'), nullable=False)
+    revision: Mapped[int] = mapped_column(nullable=False)
+    before: Mapped[dict] = mapped_column(JSON, nullable=False)
+    after: Mapped[dict] = mapped_column(JSON, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

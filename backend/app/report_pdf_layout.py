@@ -18,6 +18,8 @@ SEVERITY_COLORS = {
     "High": colors.HexColor("#DC2626"),
     "Medium": colors.HexColor("#D97706"),
     "Low": colors.HexColor("#2563EB"),
+    "Informational": colors.HexColor("#64748B"),
+    "Unclassified": colors.HexColor("#475569"),
 }
 
 PAGE_WIDTH, PAGE_HEIGHT = A4
@@ -556,6 +558,8 @@ def build_severity_chart(statistics):
         "High",
         "Medium",
         "Low",
+        "Informational",
+        "Unclassified",
     )
 
     severity_colors = {
@@ -563,6 +567,10 @@ def build_severity_chart(statistics):
         "High": colors.HexColor("#DC2626"),
         "Medium": colors.HexColor("#D97706"),
         "Low": colors.HexColor("#2563EB"),
+    "Informational": colors.HexColor("#64748B"),
+    "Unclassified": colors.HexColor("#475569"),
+        "Informational": colors.HexColor("#475569"),
+        "Unclassified": colors.HexColor("#64748B"),
     }
 
     counts = {label: 0 for label in severity_order}

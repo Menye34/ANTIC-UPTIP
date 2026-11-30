@@ -20,6 +20,8 @@ export interface CompletionSummary {
   deferred_recommendations: number
   decision_counts: DecisionCounts
   candidate_findings: number | null
+  recorded_observations?: number | null
+  findings_needing_review?: number | null
   blockers: BlockerCode[]
 }
 export interface CompletionReview {
@@ -47,6 +49,8 @@ const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((v
 
 function validSummary(value: unknown): value is CompletionSummary {
   if (!object(value) || !object(value.counts) || !object(value.decision_counts)) return false
+  if (['recorded_observations', 'findings_needing_review'].some(key => value[key] !== undefined && value[key] !== null && !count(value[key]))) return false
+  if (typeof value.candidate_findings === 'number' && typeof value.findings_needing_review === 'number' && value.findings_needing_review > value.candidate_findings) return false
   const s = value
   const c = value.counts
   const d = value.decision_counts

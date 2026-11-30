@@ -691,6 +691,8 @@ def collect_findings(db, assessment_id):
         "High": 1,
         "Medium": 2,
         "Low": 3,
+        "Informational": 4,
+        "Unclassified": 5,
     }
 
     findings.sort(
@@ -719,19 +721,21 @@ def collect_findings(db, assessment_id):
             )
         )
 
+        from .finding_views import effective
+        overlay = effective(db, finding)
         result.append(ReportFinding(
             id=finding.id,
             title=finding.title,
-            severity=finding.severity,
+            severity=overlay["severity"],
             affected_target=finding.affected_target,
             source=finding.source,
             source_test=finding.source_test,
             description=finding.description,
-            impact=finding.impact,
+            impact=overlay["impact"],
             security_control=finding.security_control,
             observed_condition=finding.observed_condition,
             detected_issue=finding.detected_issue,
-            remediation=finding.remediation,
+            remediation=overlay["remediation"],
             created_at=finding.created_at,
             evidence=tuple(evidence),
         ))

@@ -29,7 +29,7 @@ it('loads an authorized assessment and does not invent candidate findings', asyn
   expect(await screen.findByRole('heading', { name: 'Findings' })).toBeVisible()
   expect(await screen.findByText('No findings yet')).toBeVisible()
   expect(screen.getByText(/No consolidated security issues were recorded/)).toBeVisible()
-  expect(screen.getAllByText('0')).toHaveLength(5)
+  expect(screen.getAllByText('0')).toHaveLength(7)
   expect(fetcher).toHaveBeenCalledWith('/api/v1/assessments/' + assessment.id,
     expect.objectContaining({ credentials: 'same-origin' }))
   fireEvent.click(screen.getByRole('button', { name: /Add Manual Finding/ }))
@@ -413,7 +413,7 @@ it('AI-02 prevents duplicate submissions while working', async () => {
   })).toBeDisabled()
 
   expect(screen.getByPlaceholderText(
-    'Ask about this finding…'
+    'Ask a follow-up question…'
   )).toBeDisabled()
 
   expect(ask).toHaveBeenCalledTimes(1)
@@ -433,7 +433,7 @@ it('AI-03 displays the verified answer and evidence', async () => {
   expect(await screen.findByText(aiContent.answer))
     .toBeVisible()
 
-  expect(screen.getByText('Evidence used')).toBeVisible()
+  expect(screen.getByText('Based on')).toBeVisible()
 
   expect(screen.getByText(
     'OWASP ZAP — Supporting observation'
@@ -453,7 +453,7 @@ it('AI-04 displays insufficient evidence without an invented answer', async () =
   await openAI()
   askForFix()
 
-  expect(await screen.findByText('Not enough evidence'))
+  expect(await screen.findByText('Not enough information'))
     .toBeVisible()
 
   expect(screen.getByText(

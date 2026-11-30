@@ -55,6 +55,8 @@ class Summary(Contract):
     deferred_recommendations: Count
     decision_counts: DecisionCounts
     candidate_findings: Count | None
+    recorded_observations: Count | None = None
+    findings_needing_review: Count | None = None
     blockers: list[Code]
 
     @model_validator(mode='after')

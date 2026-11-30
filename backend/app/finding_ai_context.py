@@ -10,7 +10,8 @@ from .assessment_routes import accessible
 from .models import Assessment, User
 from .findings_models import ConsolidatedFinding
 from .findings_processing import candidates as baseline_candidates
-from .nikto_findings_processing import candidates as nikto_candidates
+from .findings_pipeline import recommended_candidates
+
 
 
 MAX_EVIDENCE_ITEMS = 3
@@ -89,13 +90,11 @@ def retrieve_context(
     for observation, original, request, key, fields in baseline_candidates(
         db, assessment_id, finding_id=finding_id
     ):
-        if not matches_finding(finding, key, fields):
+        if key != finding.identity_key or fields.get("affected_target") != finding.affected_target:
             continue
 
         eligible_count += 1
 
-        if len(evidence) >= MAX_EVIDENCE_ITEMS:
-            continue
 
         evidence.append({
             "observation_id": str(observation.id),
@@ -110,29 +109,31 @@ def retrieve_context(
             "exploitation_confirmed": False,
         })
 
-    for observation, key, fields in nikto_candidates(
-        db, assessment_id, finding_id=finding_id
-    ):
-        if not matches_finding(finding, key, fields):
+    # Use only already-linked, still-trusted observations. Analyst edits do not
+    # erase provenance or make their sources fail a severity equality test.
+    for item in recommended_candidates(db, assessment_id, finding_id=finding_id):
+        if item['key'] != finding.identity_key or item['fields'].get('affected_target') != finding.affected_target:
             continue
-
+        observation = item['observation']
         eligible_count += 1
-
-        if len(evidence) >= MAX_EVIDENCE_ITEMS:
-            continue
-
         evidence.append({
-            "observation_id": str(observation.id),
-            "evidence_id": str(observation.job_id),
-            "source": "Nikto",
-            "observation_type": observation.observation_type,
-            "content": bounded_text(
-                observation.data.get("message"),
-                MAX_EVIDENCE_LENGTH,
-            ),
-            "evidence_kind": "normalized_observation",
-            "exploitation_confirmed": False,
+            'observation_id': str(observation.id), 'evidence_id': str(observation.job_id),
+            'source': bounded_text(item['tool'], 80), 'observation_type': observation.observation_type,
+            'content': bounded_text(item['fields']['observed_condition'], MAX_EVIDENCE_LENGTH),
+            'evidence_kind': 'normalized_observation', 'exploitation_confirmed': False,
         })
+
+    # Prefer one item from each source before additional observations from the
+    # same source. Context remains bounded and reports any omitted evidence.
+    pool = evidence
+    evidence = []
+    seen = set()
+    for item in pool:
+        if item['source'] not in seen and len(evidence) < MAX_EVIDENCE_ITEMS:
+            evidence.append(item); seen.add(item['source'])
+    for item in pool:
+        if item not in evidence and len(evidence) < MAX_EVIDENCE_ITEMS:
+            evidence.append(item)
 
     limitations = [
         "Scanner observations do not establish successful exploitation.",
@@ -151,11 +152,13 @@ def retrieve_context(
             "to limit AI context size."
         )
 
+    from .finding_views import effective
+    overlay = effective(db, finding)
     return {
         "assessment_id": str(assessment_id),
         "finding_id": str(finding_id),
         "finding": {
-            field: bounded_text(getattr(finding, field))
+            field: bounded_text(overlay.get(field, getattr(finding, field)))
             for field in FINDING_FIELDS
         },
         "evidence": evidence,

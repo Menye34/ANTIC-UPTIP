@@ -605,6 +605,7 @@ def load_audit_events(db: Session, user: User):
         + load_execution_events(db, user)
         + load_finding_events(db, user)
         + load_target_events(db, user)
+        + load_finding_revisions(db, user)
     )
 
     return sorted(
@@ -612,3 +613,15 @@ def load_audit_events(db: Session, user: User):
         key=lambda event: (event.occurred_at, event.id),
         reverse=True,
     )
+
+
+def load_finding_revisions(db, user):
+    from .findings_models import FindingRevision
+    return [make_event(event_id=f'finding-edit:{event.id}', assessment_id=event.assessment_id,
+        assessment_name=name, timestamp=event.occurred_at, event_type='finding_edited',
+        activity='Finding edited', activity_type='Finding Management',
+        description='Analyst updated finding classification or text; original scanner evidence was preserved.',
+        actor_id=event.actor_id, username=username,
+        resources=[resource('Finding', event.finding_id), resource('Revision', event.revision),
+                   resource('Reason', event.reason), resource('Before', event.before), resource('After', event.after)])
+        for event, name, username in actor_event_rows(db, user, FindingRevision)]

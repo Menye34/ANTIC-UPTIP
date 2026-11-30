@@ -291,6 +291,8 @@ def build_assessment_sections(snapshot, report_type):
                 "High": 1,
                 "Medium": 2,
                 "Low": 3,
+        "Informational": 4,
+        "Unclassified": 5,
             }
 
             prioritized = sorted(
@@ -352,7 +354,7 @@ def build_assessment_sections(snapshot, report_type):
                     statistics=tuple(
                         ReportStatistic(level, counts.get(level, 0))
                         for level in
-                        ("Critical", "High", "Medium", "Low")
+                        ("Critical", "High", "Medium", "Low", "Informational", "Unclassified")
                     ),
                 ),
             ),
@@ -511,6 +513,8 @@ def ordered_findings(snapshot):
         "High": 1,
         "Medium": 2,
         "Low": 3,
+        "Informational": 4,
+        "Unclassified": 5,
     }
 
     return tuple(sorted(
@@ -793,6 +797,8 @@ def build_remediation_section(snapshot, report_type):
         "High": "2 — High",
         "Medium": "3 — Medium",
         "Low": "4 — Low",
+        "Informational": "5 — Informational",
+        "Unclassified": "Review — Severity unassigned",
     }
 
     grouped = {}
