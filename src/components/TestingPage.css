@@ -750,3 +750,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Testing completion results summary */
+.testing-completion-results { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; margin: 16px 0 20px; }
+.testing-completion-results > .analyst-card { min-width: 0; padding: 17px 18px; display: flex; flex-direction: column; gap: 10px; }
+.testing-completion-results p { margin: 0; color: #475569; font-size: 13px; }
+.testing-completion-results strong { font-size: 26px; color: #1e293b; line-height: 1.2; }
+@media (max-width: 700px) { .testing-completion-results { grid-template-columns: 1fr; gap: 12px; } }
