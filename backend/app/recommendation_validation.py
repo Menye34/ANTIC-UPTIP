@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from .recommendation_reasoning import OBJECTIVES
 from .recommendation_matching import describe_coverage
+from .recommended_profiles import for_item
 
 
 @dataclass(frozen=True)
@@ -58,3 +59,40 @@ def validate_current_objective(original_context, current_context, objective,
     if original_context != current_context:
         return ValidationResult(False, "assessment_context_changed")
     return validate_objective(current_context, objective, inventory=inventory)
+
+
+@dataclass(frozen=True)
+class ProfileValidation:
+    capability_id: str
+    profile_id: str | None
+    status: str
+    execution_authorized: bool = False
+
+
+def validate_profiles(result):
+    """Inspect integration policy only for independently validated candidates.
+
+    This does not probe worker health, executable integrity or target consent.
+    """
+    if not result.valid or result.coverage is None:
+        return ()
+    outcomes = []
+    for entry in result.coverage.candidates:
+        definition = entry.definition
+        status = entry.registration_status
+        if status == "registered":
+            try:
+                profile = for_item({
+                    "suggested_tool": definition.tool,
+                    "proposed_test": {"id": definition.key},
+                })
+                if profile.PROFILE_ID != entry.profile_id:
+                    status = "profile_mismatch"
+                elif profile.integration_available() is True:
+                    status = "integration_enabled"
+                else:
+                    status = "integration_unavailable"
+            except (ValueError, TypeError):
+                status = "integration_unavailable"
+        outcomes.append(ProfileValidation(definition.key, entry.profile_id, status))
+    return tuple(outcomes)
