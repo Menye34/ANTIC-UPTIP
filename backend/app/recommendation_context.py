@@ -71,3 +71,53 @@ def collect_services(observations):
         if key not in current or order > current[key][0]:
             current[key] = (order, fact)
     return tuple(current[key][1] for key in sorted(current))
+
+
+@dataclass(frozen=True)
+class ObservationReference:
+    target_id: str
+    observation_id: str
+    evidence_id: str
+    observation_type: str
+    origin: str
+
+
+@dataclass(frozen=True)
+class AssessmentContext:
+    assessment_id: str
+    scope_revision: int
+    services: tuple[ServiceFact, ...]
+    observations: tuple[ObservationReference, ...]
+
+
+def build_context(*, assessment_id, scope_revision, authorized_target_ids,
+                  baseline_observations, recommended_observations=()):
+    """Build an inventory from trusted, assessment-scoped database results.
+
+    The caller must verify execution and evidence provenance before calling.
+    Target membership is checked again here; this is not execution authorization.
+    """
+    allowed = {str(target) for target in authorized_target_ids}
+    references = {}
+    accepted = {}
+    for origin, observations in (
+        ("baseline", baseline_observations),
+        ("recommended", recommended_observations),
+    ):
+        for item in observations:
+            if (item.is_partial or str(item.target_id) not in allowed
+                    or str(getattr(item, "assessment_id", None)) != str(assessment_id)
+                    or item.id is None or item.evidence_id is None
+                    or not isinstance(item.observation_type, str)
+                    or not isinstance(item.data, dict)):
+                continue
+            key = (origin, str(item.id))
+            references[key] = ObservationReference(
+                str(item.target_id), str(item.id), str(item.evidence_id),
+                item.observation_type, origin)
+            accepted[key] = item
+    return AssessmentContext(
+        str(assessment_id), scope_revision,
+        collect_services(accepted[key] for key in sorted(accepted)),
+        tuple(references[key] for key in sorted(references)),
+    )
