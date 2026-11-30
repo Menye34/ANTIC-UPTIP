@@ -1,13 +1,17 @@
 """Read-only adapter for the planner context; no execution authority."""
 from types import SimpleNamespace
+from dataclasses import replace
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
 from .assessment_routes import accessible
 from .findings_pipeline import trusted_recommended
-from .models import Assessment, AssessmentTarget
-from .recommendation_context import build_context
+from .models import (Assessment, AssessmentTarget, BaselineExecutionRequest,
+                     TestingRecommendationDecision)
+from .recommended_test_queue import RecommendedTestJob
+from .recommendation_review_models import RecommendationReviewEvent
+from .recommendation_context import build_context, TestHistory, ReviewHistory
 from .testing_completion_service import trusted_recommendation_observations
 
 
@@ -39,7 +43,7 @@ def load_context(db, assessment_id, user):
         AssessmentTarget.scope_status == "in_scope",
         AssessmentTarget.scope_revision == assessment.scope_revision,
     )).all()
-    return build_context(
+    context = build_context(
         assessment_id=assessment.id, scope_revision=assessment.scope_revision,
         authorized_target_ids=targets,
         baseline_observations=trusted_recommendation_observations(db, assessment.id),
@@ -48,3 +52,31 @@ def load_context(db, assessment_id, user):
             for obs, job, processing in trusted_recommended(db, assessment.id)
         ),
     )
+
+    tests = []
+    for model in (BaselineExecutionRequest, RecommendedTestJob):
+        rows = db.scalars(select(model).where(
+            model.assessment_id == assessment.id,
+            model.target_id.in_(targets),
+        ).order_by(model.id)).all()
+        for row in rows:
+            tests.append(TestHistory(
+                str(row.id), str(row.target_id), row.profile_id, row.status,
+                getattr(row, "recommendation_id", None),
+                getattr(row, "scope_revision", None),
+            ))
+    reviews = db.scalars(select(RecommendationReviewEvent).where(
+        RecommendationReviewEvent.assessment_id == assessment.id
+    ).order_by(RecommendationReviewEvent.recommendation_id,
+               RecommendationReviewEvent.revision)).all()
+    latest = {}
+    for row in reviews:
+        latest[row.recommendation_id] = ReviewHistory(
+            row.recommendation_id, row.outcome, row.revision)
+    decisions = db.execute(select(
+        TestingRecommendationDecision.recommendation_id,
+        TestingRecommendationDecision.decision,
+    ).where(TestingRecommendationDecision.assessment_id == assessment.id)).all()
+    return replace(context, tests=tuple(tests),
+                   reviews=tuple(latest[key] for key in sorted(latest)),
+                   decisions=tuple(sorted((key, value) for key, value in decisions)))
