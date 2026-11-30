@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { GeneratedReport } from './ReportPage'
 import './ReportPage.css'
@@ -29,6 +29,14 @@ export default function ReportPreview({
     Math.max(0, totalPages - 1)
   )
   const currentPage = pages[currentIndex]
+  const viewerRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (viewerRef.current) {
+      viewerRef.current.scrollTop = 0
+      viewerRef.current.scrollLeft = 0
+    }
+  }, [currentIndex, report.id])
 
   return (
     <div className="report-preview">
@@ -83,15 +91,29 @@ export default function ReportPreview({
       </section>
 
       <section
-        className="report-document-viewer"
+        ref={viewerRef}
+        className={
+          report.format === 'HTML'
+            ? 'report-document-viewer report-document-viewer-html'
+            : 'report-document-viewer'
+        }
         aria-label="Document preview"
         tabIndex={0}
       >
         {currentPage ? (
           <article
-            className="report-document-paper"
+            className={
+              report.format === 'PDF'
+                ? 'report-document-paper report-document-paper-pdf'
+                : report.format === 'DOCX'
+                  ? 'report-document-paper report-document-paper-docx'
+                  : 'report-document-paper'
+            }
             key={currentPage.id}
-            aria-label={'Page ' + (currentIndex + 1)}
+            aria-label={
+              (report.format === 'DOCX' ? 'Section ' : 'Page ') +
+              (currentIndex + 1)
+            }
           >
             {currentPage.content}
           </article>
@@ -102,9 +124,14 @@ export default function ReportPreview({
         )}
       </section>
 
-      <nav
+      {report.format !== 'HTML' && (
+<nav
         className="report-pagination"
-        aria-label="Report pages"
+        aria-label={
+          report.format === 'DOCX'
+            ? 'Report sections'
+            : 'Report pages'
+        }
       >
         <button
           type="button"
@@ -113,11 +140,14 @@ export default function ReportPreview({
           onClick={() => setPageIndex(currentIndex - 1)}
         >
           <span aria-hidden="true">←</span>
-          Previous Page
+          {report.format === 'DOCX'
+            ? 'Previous Section'
+            : 'Previous Page'}
         </button>
 
         <span aria-live="polite" aria-atomic="true">
-          Page {totalPages ? currentIndex + 1 : 0} of {totalPages}
+          {report.format === 'DOCX' ? 'Section' : 'Page'}{' '}
+          {totalPages ? currentIndex + 1 : 0} of {totalPages}
         </span>
 
         <button
@@ -126,10 +156,13 @@ export default function ReportPreview({
           disabled={currentIndex >= totalPages - 1}
           onClick={() => setPageIndex(currentIndex + 1)}
         >
-          Next Page
+          {report.format === 'DOCX'
+            ? 'Next Section'
+            : 'Next Page'}
           <span aria-hidden="true">→</span>
         </button>
       </nav>
+      )}
     </div>
   )
 }

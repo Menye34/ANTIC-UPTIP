@@ -427,142 +427,24 @@ def load_recent_activity(
     user: User,
     limit: int = DASHBOARD_ACTIVITY_LIMIT,
 ):
-    """Retrieve recent activity across authorized assessments."""
-    from .models import AssessmentCreationEvent
-    from .execution_persistence import ExecutionEvent
-    from .recommended_test_queue import RecommendedTestEvent
+    """Return recent activities from the unified audit service."""
+
+    from .audit_service import load_audit_events
     from .dashboard_schemas import DashboardActivity
 
     limit = max(1, min(limit, DASHBOARD_ACTIVITY_LIMIT))
 
-    authorized_ids = authorized_assessment_ids(user)
-
-    activities = []
-
-    creation_rows = db.execute(
-        select(
-            AssessmentCreationEvent.assessment_id,
-            Assessment.name,
-            AssessmentCreationEvent.occurred_at,
+    return [
+        DashboardActivity(
+            id=event.id,
+            assessment_id=event.assessment_id,
+            assessment_name=event.assessment_name,
+            event_type=event.event_type,
+            title=event.activity,
+            occurred_at=event.occurred_at,
         )
-        .join(
-            Assessment,
-            Assessment.id
-            == AssessmentCreationEvent.assessment_id,
-        )
-        .where(
-            AssessmentCreationEvent.assessment_id.in_(
-                authorized_ids
-            )
-        )
-        .order_by(
-            AssessmentCreationEvent.occurred_at.desc(),
-            AssessmentCreationEvent.assessment_id.desc(),
-        )
-        .limit(limit)
-    ).all()
-
-    for assessment_id, name, occurred_at in creation_rows:
-        activities.append(
-            DashboardActivity(
-                id=f'creation:{assessment_id}',
-                assessment_id=assessment_id,
-                assessment_name=name,
-                event_type='assessment_created',
-                title='Assessment created',
-                occurred_at=occurred_at,
-            )
-        )
-
-    for model, prefix in (
-        (ExecutionEvent, 'baseline'),
-        (RecommendedTestEvent, 'recommended'),
-    ):
-        rows = db.execute(
-            select(
-                model.id,
-                model.assessment_id,
-                Assessment.name,
-                model.event_type,
-                model.occurred_at,
-            )
-            .join(
-                Assessment,
-                Assessment.id == model.assessment_id,
-            )
-            .where(
-                model.assessment_id.in_(authorized_ids),
-                model.event_type.in_(DASHBOARD_EXECUTION_EVENTS)
-            )
-            .order_by(
-                model.occurred_at.desc(),
-                model.id.desc(),
-            )
-            .limit(limit)
-        ).all()
-
-        for event_id, assessment_id, name, event, timestamp in rows:
-            activities.append(
-                DashboardActivity(
-                    id=f'{prefix}:{event_id}',
-                    assessment_id=assessment_id,
-                    assessment_name=name,
-                    event_type=event,
-                    title=activity_title(event),
-                    occurred_at=timestamp,
-                )
-            )
-
-    # Summarize findings sharing an assessment and creation timestamp.
-    finding_rows = db.execute(
-        select(
-            ConsolidatedFinding.assessment_id,
-            Assessment.name,
-            ConsolidatedFinding.created_at,
-            func.count(ConsolidatedFinding.id),
-        )
-        .join(
-            Assessment,
-            Assessment.id == ConsolidatedFinding.assessment_id,
-        )
-        .where(
-            ConsolidatedFinding.assessment_id.in_(authorized_ids)
-        )
-        .group_by(
-            ConsolidatedFinding.assessment_id,
-            Assessment.name,
-            ConsolidatedFinding.created_at,
-        )
-        .order_by(
-            ConsolidatedFinding.created_at.desc(),
-            ConsolidatedFinding.assessment_id.desc(),
-        )
-        .limit(limit)
-    ).all()
-
-    for assessment_id, name, timestamp, count in finding_rows:
-        title = (
-            'Finding identified'
-            if count == 1
-            else f'{count} findings identified'
-        )
-
-        activities.append(
-            DashboardActivity(
-                id=f'findings:{assessment_id}:{timestamp.isoformat()}',
-                assessment_id=assessment_id,
-                assessment_name=name,
-                event_type='finding_identified',
-                title=title,
-                occurred_at=timestamp,
-            )
-        )
-
-    return sorted(
-        activities,
-        key=lambda item: (item.occurred_at, item.id),
-        reverse=True,
-    )[:limit]
+        for event in load_audit_events(db, user)[:limit]
+    ]
 
 
 DEADLINE_WARNING_DAYS = 3

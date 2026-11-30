@@ -155,13 +155,6 @@ def deliver_report(
 
     verify_artifact(report)
 
-    if preview and report.format == "DOCX":
-        raise HTTPException(
-            415,
-            detail="DOCX preview is not currently supported. "
-                   "Download the report to view it.",
-        )
-
     filename = re.sub(
         r"[^A-Za-z0-9_.-]",
         "_",
@@ -178,10 +171,12 @@ def deliver_report(
                 f'{disposition}; filename="{filename}"',
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy":
+            "Content-Security-Policy": (
                 "sandbox; default-src 'none'; "
-                "style-src 'unsafe-inline'; "
-                "base-uri 'none'; form-action 'none'",
+                + ("img-src data:; " if report.format == "HTML" else "")
+                + "style-src 'unsafe-inline'; "
+                "base-uri 'none'; form-action 'none'"
+            ),
             "Referrer-Policy": "no-referrer",
         },
     )

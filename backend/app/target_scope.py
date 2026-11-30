@@ -3,6 +3,7 @@ from ipaddress import IPv4Address, IPv4Network
 from sqlalchemy import select
 
 from .models import AssessmentTarget, ScopeEntry
+from .target_audit import record_target_event, target_snapshot
 
 
 def scope_entries(db, assessment_id):
@@ -37,6 +38,7 @@ def reclassify_targets(db, assessment, previous_boundaries):
     targets = db.scalars(select(AssessmentTarget).where(AssessmentTarget.assessment_id == assessment.id))
     affected = 0
     for target in targets:
+        before = target_snapshot(target)
         status, reason = classify(target.normalized_value, target.kind, boundaries)
         if (target.scope_status != status or target.scope_revision != assessment.scope_revision - 1
                 or any(matches(target.normalized_value, target.kind, value, kind) for value, kind in removed | added)):
@@ -44,4 +46,14 @@ def reclassify_targets(db, assessment, previous_boundaries):
         target.scope_status = status
         target.classification_reason = reason
         target.scope_revision = assessment.scope_revision
+
+        if before["scope_status"] != target.scope_status:
+            record_target_event(
+                db,
+                target,
+                'revalidated',
+                before=before,
+                after=target_snapshot(target),
+            )
+
     return affected

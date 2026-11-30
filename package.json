@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "docx-preview": "0.4.1",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -49,3 +49,33 @@ export function createAssessment(draft: AssessmentDraft, csrfToken: string, idem
 export function getAssessment(id: string, signal: AbortSignal) {
   return request('/' + encodeURIComponent(id), { signal })
 }
+
+
+export type AssessmentListItem = {
+  id: string
+  reference: string
+  name: string
+  status: Assessment['status']
+  lead_analyst: string
+  end_date: string | null
+  updated_at: string
+}
+
+export async function listAssessments(
+  signal?: AbortSignal,
+): Promise<AssessmentListItem[]> {
+  const response = await fetch('/api/v1/assessments', {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+      : AbortSignal.timeout(15000),
+  })
+
+  if (!response.ok) {
+    throw new AssessmentRequestError(response.status)
+  }
+
+  return response.json()
+}

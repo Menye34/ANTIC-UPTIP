@@ -1,3 +1,4 @@
+import { dashboardReply } from './testFixtures/dashboard'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -5,7 +6,10 @@ import { clearKnownSession } from './services/auth'
 
 function reply(state: string, status = 200, role?: string) {
   return { ok: status < 400, status, json: async () => ({
-    state, role, csrf_token: state === 'authenticated' ? 'session-csrf-fixture' : null,
+    state, role,
+    user_id: state === 'authenticated' ? '11111111-1111-4111-8111-111111111111' : null,
+    username: state === 'authenticated' ? 'fixture-user' : null,
+    csrf_token: state === 'authenticated' ? 'session-csrf-fixture' : null,
   }) }
 }
 
@@ -28,6 +32,9 @@ describe('Workspace session routing', () => {
   it.each(roles)('routes %s after password login', async (role, path, title) => {
     let authenticated = false
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/v1/analyst/dashboard' && authenticated) {
+        return dashboardReply('fixture-user')
+      }
       if (url === '/api/v1/auth/login') authenticated = true
       return authenticated ? reply('authenticated', 200, role) : reply('unauthenticated', 401)
     }))
@@ -41,7 +48,10 @@ describe('Workspace session routing', () => {
 
   it.each(roles)('restores %s on refresh and redirects a cross-role URL', async (role, path, title, otherPath) => {
     window.history.replaceState(null, '', otherPath)
-    vi.stubGlobal('fetch', vi.fn(async () => reply('authenticated', 200, role)))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url === '/api/v1/analyst/dashboard'
+        ? dashboardReply('fixture-user')
+        : reply('authenticated', 200, role)))
     const view = render(<App />)
     expect(screen.getByRole('status')).toHaveTextContent('Checking your session')
     expect(screen.queryByRole('heading')).not.toBeInTheDocument()
@@ -57,6 +67,9 @@ describe('Workspace session routing', () => {
     window.history.replaceState(null, '', path)
     let authenticated = true
     const fetcher = vi.fn(async (url: string) => {
+      if (url === '/api/v1/analyst/dashboard' && authenticated) {
+        return dashboardReply('fixture-user')
+      }
       if (url === '/api/v1/auth/logout') {
         authenticated = false
         return reply('unauthenticated')
@@ -96,7 +109,10 @@ describe('Workspace session routing', () => {
   it('blocks dashboard content during an outage and verifies again on retry', async () => {
     window.history.replaceState(null, '', '/analyst/dashboard')
     const fetcher = vi.fn().mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue(reply('authenticated', 200, 'Security Analyst'))
+      .mockImplementation(async (url: string) =>
+        url === '/api/v1/analyst/dashboard'
+          ? dashboardReply('fixture-user')
+          : reply('authenticated', 200, 'Security Analyst'))
     vi.stubGlobal('fetch', fetcher)
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent('temporarily unavailable')

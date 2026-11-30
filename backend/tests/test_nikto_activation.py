@@ -9,11 +9,35 @@ from app.nikto_adapter import NiktoAdapter, NiktoConfig
 from app.nmap_adapter import AdapterUnavailable, ScanOutcome
 
 
+class PolicyEnvironment:
+    """Model the trusted system configuration through environment variables.
+
+    nikto_profile.activation() reads UPTIP_NIKTO_POLICY_* directly (the execution
+    worker has no web-application database URL, so it cannot use get_settings()).
+    Assigning None removes the variable; any other value is set as text.
+    """
+    _NAMES = {'nikto_policy_version': 'UPTIP_NIKTO_POLICY_VERSION',
+              'nikto_policy_digest': 'UPTIP_NIKTO_POLICY_DIGEST'}
+
+    def __init__(self, monkeypatch):
+        object.__setattr__(self, '_monkeypatch', monkeypatch)
+
+    def __setattr__(self, name, value):
+        variable = self._NAMES[name]
+        if value is None:
+            self._monkeypatch.delenv(variable, raising=False)
+        else:
+            self._monkeypatch.setenv(variable, str(value))
+
+
 @pytest.fixture
-def config(monkeypatch):
-    from app import config as module
-    settings=SimpleNamespace(nikto_policy_version=None,nikto_policy_digest=None)
-    monkeypatch.setattr(module,'get_settings',lambda:settings)
+def config(monkeypatch, tmp_path):
+    # Start from a known-disabled state and never read a developer's real .env
+    # (the policy loader reads ".env" relative to the working directory).
+    monkeypatch.chdir(tmp_path)
+    settings = PolicyEnvironment(monkeypatch)
+    settings.nikto_policy_version = None
+    settings.nikto_policy_digest = None
     return settings
 
 
@@ -135,6 +159,9 @@ def test_invalid_optional_nikto_configuration_does_not_disable_nmap(monkeypatch,
     monkeypatch.setattr(worker,'EvidenceStore',lambda *a:object())
     monkeypatch.setattr(worker.signal,'signal',lambda *a:None)
     monkeypatch.setattr(worker,'get_settings',lambda:SimpleNamespace(database_url='postgresql+psycopg://unused'))
+    # The worker requires its own dedicated identity before it creates an engine;
+    # no connection is made because create_engine is replaced below.
+    monkeypatch.setenv('UPTIP_WORKER_DATABASE_URL','postgresql+psycopg://uptip_worker@127.0.0.1/unused')
     def stopped(*args,**kwargs):raise DatabaseBoundaryReached()
     monkeypatch.setattr(worker,'create_engine',stopped)
     args=['--executable','/usr/bin/nmap','--sha256','a'*64,'--version','7.99',

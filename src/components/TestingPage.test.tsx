@@ -669,7 +669,7 @@ it.each(['Accepted', 'Rejected'] as const)('records %s only after server confirm
   expect(fetcher.mock.calls.every(([,options])=>!options?.method)).toBe(true)
   fireEvent.click(within(dialog).getByRole('button',{name:outcome==='Accepted'?'Accept':'Reject'}))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Review Recommendation' })).not.toBeInTheDocument())
-  expect(screen.getAllByText(outcome).length).toBeGreaterThan(0)
+  await waitFor(() => expect(screen.getAllByText(outcome).length).toBeGreaterThan(0))
   expect(fetcher.mock.calls.filter(([,options])=>options?.method==='POST')).toHaveLength(1)
   expect(fetcher.mock.calls.some(([url])=>/\/start$|\/execute$/.test(String(url)))).toBe(false)
 })

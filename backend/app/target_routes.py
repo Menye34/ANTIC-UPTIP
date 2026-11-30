@@ -13,6 +13,7 @@ from .models import AssessmentTarget, User
 from .scope_routes import Removal, Revision, can_edit, parent, problem
 from .scope_validation import normalize
 from .target_scope import classify, scope_entries
+from .target_audit import record_target_event, target_snapshot
 
 router = APIRouter(prefix='/api/v1/assessments/{assessment_id}/targets')
 
@@ -90,6 +91,7 @@ def save_target(assessment, user, db, value, target=None):
     if db.scalar(duplicate) is not None:
         return problem(409, 'duplicate_entry')
     status, reason = classify(normalized, kind, scope_entries(db, assessment.id))
+    before = target_snapshot(target) if target is not None else None
     trigger = 'target_created' if target is None else 'target_edited'
     if target is None:
         target = AssessmentTarget(assessment_id=assessment.id)
@@ -102,6 +104,16 @@ def save_target(assessment, user, db, value, target=None):
     target.scope_status, target.classification_reason = status, reason
     target.scope_revision = assessment.scope_revision
     db.flush()
+
+    record_target_event(
+        db,
+        target,
+        'added' if before is None else 'edited',
+        actor_id=user.id,
+        before=before,
+        after=target_snapshot(target),
+    )
+
     reconcile(db, assessment, trigger, [target])
     return finish(assessment, user, db)
 
@@ -138,5 +150,13 @@ def remove_target(assessment_id: UUID, target_id: UUID, body: Removal, request: 
         return problem(409, 'stale_revision')
     if not body.confirmed:
         return problem(422, 'confirmation_required')
+    record_target_event(
+        db,
+        target,
+        'removed',
+        actor_id=user.id,
+        before=target_snapshot(target),
+    )
+
     db.delete(target)
     return finish(assessment, user, db)

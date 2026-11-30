@@ -1,3 +1,4 @@
+import { dashboardReply } from '../testFixtures/dashboard'
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -176,10 +177,16 @@ describe('First Login Figma states and restricted flow', () => {
     expect(screen.queryByText('Authentication complete.')).not.toBeInTheDocument()
     let signedIn = false
     fetcher.mockImplementation((...args) => {
+      if (args[0] === '/api/v1/analyst/dashboard' && signedIn) {
+        return Promise.resolve(dashboardReply('temporary-test-user'))
+      }
       if (args[0] === '/api/v1/auth/login') signedIn = true
       return Promise.resolve(signedIn
         ? { ...reply('authenticated', 200, false), json: async () => ({
-            state: 'authenticated', role: 'Security Analyst', csrf_token: 'session-csrf-fixture',
+            state: 'authenticated', role: 'Security Analyst',
+            user_id: '22222222-2222-4222-8222-222222222222',
+            username: 'temporary-test-user',
+            csrf_token: 'session-csrf-fixture',
           }) }
         : reply('unauthenticated', 401, false))
     })
@@ -189,7 +196,8 @@ describe('First Login Figma states and restricted flow', () => {
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeVisible()
     expect(window.location.pathname).toBe('/analyst/dashboard')
     expect(fetcher.mock.calls.every(([url]) => ['/api/v1/auth/login', '/api/v1/auth/session',
-      '/api/v1/auth/password/challenge', '/api/v1/auth/password/change'].includes(String(url)))).toBe(true)
+      '/api/v1/auth/password/challenge', '/api/v1/auth/password/change',
+      '/api/v1/analyst/dashboard'].includes(String(url)))).toBe(true)
   })
 
   it('does not enable password replacement from a response state alone', async () => {

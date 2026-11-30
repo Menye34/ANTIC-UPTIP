@@ -67,6 +67,122 @@ function OriginalOutput({ data, assessmentId, denied }: {
   </details>
 }
 
+
+function UdpDiscoveryResults({ observations }: {
+  observations: ExecutionDetails['observations']
+}) {
+  const ports = [...observations].sort(
+    (a, b) => Number(a.data.port) - Number(b.data.port)
+  )
+  const open = ports.filter(o => o.data.state === 'open').length
+  const uncertain = ports.filter(o => o.data.state === 'open|filtered').length
+  const closed = ports.filter(o => o.data.state === 'closed').length
+  const filtered = ports.filter(o => o.data.state === 'filtered').length
+  const partial = ports.some(o => o.partial)
+
+  const commonServices: Record<number, string> = {
+    53: 'DNS',
+    123: 'NTP',
+    161: 'SNMP',
+  }
+
+  const stateLabels: Record<string, string> = {
+    open: 'Open',
+    'open|filtered': 'Open or filtered (uncertain)',
+    closed: 'Closed',
+    filtered: 'Filtered',
+  }
+
+  return (
+    <section className="testing-udp-results" aria-label="UDP port states">
+      <h4>UDP Port Discovery</h4>
+
+      {ports.length > 0 ? <>
+        <div className="testing-udp-summary">
+          <div className="testing-udp-stat">
+            <span>Recorded Ports</span>
+            <strong>{ports.length}</strong>
+          </div>
+          <div className="testing-udp-stat">
+            <span>Open Ports</span>
+            <strong className="testing-udp-open">{open}</strong>
+          </div>
+          <div className="testing-udp-stat">
+            <span>Uncertain Ports</span>
+            <strong className="testing-udp-uncertain">{uncertain}</strong>
+          </div>
+        </div>
+
+        {partial && (
+          <p role="status" className="testing-udp-notice">
+            These results include partial observations and may be incomplete.
+          </p>
+        )}
+
+        <h4>Discovery Results</h4>
+        <table aria-label="Recorded UDP ports">
+          <thead>
+            <tr>
+              <th>Port</th>
+              <th>Typical Service</th>
+              <th>State</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ports.map(o => (
+              <tr key={o.id}>
+                <td>
+                  {String(o.data.port)}/udp
+                  {o.partial && ' · Partial'}
+                </td>
+                <td>
+                  {commonServices[Number(o.data.port)] ?? 'Not specified'}
+                </td>
+                <td>
+                  <span
+                    className="testing-udp-state"
+                    data-state={String(o.data.state)}
+                  >
+                    {stateLabels[String(o.data.state)]}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="testing-udp-interpretation">
+          <h4>Result Interpretation</h4>
+          <p>
+            {ports.length} UDP port {ports.length === 1 ? 'state was' : 'states were'} recorded.
+            {' '}{open} open, {uncertain} uncertain,
+            {' '}{closed} closed and {filtered} filtered.
+          </p>
+          {open > 0 && (
+            <p>
+              Open ports returned UDP responses, indicating that
+              they are open.
+            </p>
+          )}
+          {uncertain > 0 && (
+            <p>
+              Uncertain ports could not be conclusively classified.
+              They may be open or filtered.
+            </p>
+          )}
+        </div>
+
+
+      </> : (
+        <p>
+          No individual UDP port states are available.
+          Review processing status and Original Tool Output.
+        </p>
+      )}
+    </section>
+  )
+}
+
 function Drawer({ assessmentId, executionId, onClose, onExpired }: Props) {
   const [data, setData] = useState<ExecutionDetails>()
   const [error, setError] = useState('')
@@ -235,15 +351,9 @@ function Drawer({ assessmentId, executionId, onClose, onExpired }: Props) {
             <table aria-label="Discovered ports and services"><thead><tr><th>Port</th><th>Service</th><th>Version</th></tr></thead><tbody>{services.map(o =>
               <tr key={o.id}><td>{String(o.data.port)}/tcp{o.partial && ' · Partial'}</td><td>{String(o.data.service).toUpperCase()}</td><td>{typeof o.data.version === 'string' ? o.data.version : 'Not identified'}</td></tr>)}</tbody></table></>
             : null}
-          {data.profile_id === 'udp-discovery' && <section aria-label="UDP port states">
-            <h4>UDP Port Discovery</h4>
-            <p>Open means a UDP response was reported. Open or filtered means no conclusive response;
-              it does not establish an open service. Service names and versions are not inferred.</p>
-            {udpPorts.length ? <table aria-label="Recorded UDP ports"><thead><tr><th>Port</th><th>State</th></tr></thead>
-              <tbody>{udpPorts.map(o => <tr key={o.id}><td>{String(o.data.port)}/udp{o.partial && ' · Partial'}</td>
-                <td>{o.data.state === 'open|filtered' ? 'Open or filtered (uncertain)' : String(o.data.state)}</td></tr>)}</tbody></table>
-              : <p>No individual UDP port states are available. Review processing status and Original Tool Output.</p>}
-          </section>}
+          {data.profile_id === 'udp-discovery' && (
+            <UdpDiscoveryResults observations={udpPorts} />
+          )}
           {data.observations.filter(o => !['service_discovery','http_server_test','udp_port_discovery','zap_http_response','zap_passive_alert'].includes(o.type)).map(o =>
             o.type === 'host_discovery' ? (
               <div className="testing-host-result" key={o.id}>

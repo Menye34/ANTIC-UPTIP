@@ -155,64 +155,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 
 def render_html(content: ReportContent) -> bytes:
-    environment = Environment(
-        autoescape=True,
-        undefined=StrictUndefined,
-    )
-    template = environment.from_string(HTML_TEMPLATE)
-    return clean_text(
-        template.render(content=content)
-    ).encode("utf-8")
+    from .report_html_layout import render_html_document
+
+    return render_html_document(content)
 
 
 def render_docx(content: ReportContent) -> bytes:
-    document = Document()
-    document.core_properties.title = clean_text(content.title)
-    document.core_properties.author = "ANTIC — UPTIP"
+    from .report_docx_layout import render_docx_document
 
-    section = document.sections[0]
-    section.page_width = Inches(8.27)
-    section.page_height = Inches(11.69)
-    section.top_margin = Inches(0.75)
-    section.bottom_margin = Inches(0.75)
-    section.left_margin = Inches(0.75)
-    section.right_margin = Inches(0.75)
-
-    normal = document.styles["Normal"]
-    normal.font.name = "Arial"
-    normal.font.size = Pt(10)
-
-    for name in ("Title", "Heading 1", "Heading 2"):
-        document.styles[name].font.color.rgb = RGBColor.from_string(
-            "17365D"
-        )
-
-    document.add_heading("ANTIC", 0)
-    document.add_paragraph(
-        "Unified Penetration Testing Intelligent Platform"
-    )
-    document.add_heading(clean_text(content.title), 0)
-    document.add_heading(clean_text(content.assessment_name), 2)
-    document.add_paragraph(
-        "CONFIDENTIAL — SECURITY ASSESSMENT"
-    )
-
-    document.add_page_break()
-
-    for report_section in content.sections:
-        document.add_heading(
-            clean_text(report_section.title), level=1
-        )
-        for paragraph in report_section.paragraphs:
-            document.add_paragraph(clean_text(paragraph))
-
-    section.footer.paragraphs[0].text = (
-        "ANTIC | UPTIP | Confidential"
-    )
-
-    output = BytesIO()
-    document.save(output)
-    return output.getvalue()
+    return render_docx_document(content)
 
 
 def render_report(

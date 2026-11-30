@@ -654,3 +654,99 @@
   .testing-selection-footer button { flex: 1 1 auto; }
   .testing-selected-start .testing-start-footer { flex-wrap: wrap; }
 }
+
+
+/* UDP discovery result presentation */
+.testing-udp-results h4 {
+  margin: 16px 0 10px;
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.testing-udp-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+
+.testing-udp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.testing-udp-stat span {
+  color: #475569;
+  font-size: 12px;
+}
+
+.testing-udp-stat strong {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.testing-udp-open,
+.testing-udp-state[data-state="open"] {
+  color: #166534;
+}
+
+.testing-udp-uncertain,
+.testing-udp-state[data-state="open|filtered"] {
+  color: #92400e;
+}
+
+.testing-udp-state {
+  font-weight: 500;
+}
+
+.testing-udp-interpretation,
+.testing-udp-guide {
+  margin-top: 18px;
+  padding-top: 4px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.testing-udp-interpretation p,
+.testing-udp-guide dd {
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.testing-udp-guide dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.testing-udp-guide dt {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.testing-udp-guide dd {
+  margin: 4px 0 0;
+}
+
+.testing-udp-notice {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 480px) {
+  .testing-udp-summary {
+    grid-template-columns: 1fr;
+  }
+}

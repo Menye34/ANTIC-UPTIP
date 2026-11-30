@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clearKnownSession, hasKnownSession, inspectSession, rememberSession, signOut } from '../services/auth'
 import type { AuthResult } from '../services/auth'
-import AnalystDashboard from './AnalystDashboard'
+import AnalystDashboardContainer from './AnalystDashboardContainer'
+import AuditLogContainer from './AuditLogContainer'
 import AssessmentPage from './AssessmentPage'
+import AssessmentsListContainer from './AssessmentsListContainer'
+import AnalystShell from './AnalystShell'
 import './Login.css'
 
 const analyst = {
@@ -22,9 +25,11 @@ function workspaceFor(role: AuthResult['role']) {
   return null
 }
 
-export default function Dashboard({ onSessionEnded, assessmentPath, createdBy, navigate }: {
+export default function Dashboard({ onSessionEnded, assessmentPath, assessmentsListActive = false, auditLogActive = false, createdBy, navigate }: {
   onSessionEnded: (expired?: boolean) => void
   assessmentPath?: string
+  assessmentsListActive?: boolean
+  auditLogActive?: boolean
   createdBy?: string
   navigate: (path: string, createdBy?: string) => void
 }) {
@@ -44,22 +49,29 @@ export default function Dashboard({ onSessionEnded, assessmentPath, createdBy, n
     async function verify() {
       if (checking || logoutInFlight.current || controller.signal.aborted) return
       checking = true
-      if (!assessmentPath) setSession(null)
       setUnavailable(false)
       try {
         const result = await inspectSession(controller.signal)
         if (controller.signal.aborted) return
         if (result.state === 'authenticated') {
           if (!result.csrf_token) throw new Error('Missing session CSRF token')
-          if (assessmentPath) {
-            if (result.role === 'Security Analyst' && !result.user_id) throw new Error('Missing analyst identity')
+          if (result.role === 'Security Analyst') {
+            if (!result.user_id || !result.username) {
+              throw new Error('Missing analyst identity')
+            }
             if (previousAnalyst.current && previousAnalyst.current !== result.user_id) setAccountChanged(true)
             previousAnalyst.current = result.user_id ?? undefined
           }
           rememberSession()
           setSession(result)
           const workspace = workspaceFor(result.role)
-          window.history.replaceState(null, '', result.role === 'Security Analyst' && assessmentPath ? assessmentPath : workspace?.path ?? '/')
+          window.history.replaceState(null, '', result.role === 'Security Analyst'
+            ? auditLogActive
+              ? '/analyst/audit-log'
+              : assessmentsListActive
+                ? '/analyst/assessments'
+                : assessmentPath ?? analyst.path
+            : workspace?.path ?? '/')
         } else {
           const expired = result.state === 'session_expired' || hasKnownSession()
           clearKnownSession()
@@ -89,7 +101,7 @@ export default function Dashboard({ onSessionEnded, assessmentPath, createdBy, n
       window.removeEventListener('focus', onVisible)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [assessmentPath, onSessionEnded, retry])
+  }, [assessmentPath, assessmentsListActive, auditLogActive, onSessionEnded, retry])
 
   async function logout() {
     if (!session?.csrf_token || logoutInFlight.current) return
@@ -115,13 +127,63 @@ export default function Dashboard({ onSessionEnded, assessmentPath, createdBy, n
   const workspace = workspaceFor(session?.role)
 
   if (session?.role === 'Security Analyst') {
+    if (auditLogActive && session.user_id) {
+      return <AuditLogContainer
+        key={session.user_id}
+        userId={session.user_id}
+        username={session.username ?? ''}
+        signingOut={signingOut}
+        logoutFailed={logoutFailed}
+        onSignOut={() => void logout()}
+        onExpired={expire}
+      />
+    }
+
+    if (assessmentsListActive && session.user_id) {
+      const username = session.username ?? ''
+      const initials = username
+        .split(/[\\s._-]+/)
+        .filter(Boolean)
+        .map(part => part.charAt(0))
+        .slice(0, 2)
+        .join('')
+        .toUpperCase()
+
+      return (
+        <AnalystShell
+          key={session.user_id}
+          displayName={username}
+          initials={initials}
+          assessmentsListActive={true}
+          signingOut={signingOut}
+          onSignOut={() => void logout()}
+        >
+          <main className="analyst-content">
+            {logoutFailed && (
+              <p role="alert">
+                Unable to sign out. Please try again.
+              </p>
+            )}
+            <AssessmentsListContainer onExpired={expire} />
+          </main>
+        </AnalystShell>
+      )
+    }
+
     if (assessmentPath && session.user_id) return <AssessmentPage key={session.user_id} userId={session.user_id} path={assessmentPath} username={session.username ?? ''}
       csrfToken={session.csrf_token ?? ''} showCreated={!accountChanged && createdBy === session.user_id} navigate={navigate}
       onExpired={expire} signingOut={signingOut}
       logoutFailed={logoutFailed} onSignOut={() => void logout()} />
 
-    return <AnalystDashboard state={{ status: 'unavailable' }} signingOut={signingOut}
-      logoutFailed={logoutFailed} onSignOut={() => void logout()} />
+    return <AnalystDashboardContainer
+      key={session.user_id}
+      userId={session.user_id ?? ''}
+      username={session.username ?? ''}
+      signingOut={signingOut}
+      logoutFailed={logoutFailed}
+      onSignOut={() => void logout()}
+      onExpired={expire}
+    />
   }
 
   return (

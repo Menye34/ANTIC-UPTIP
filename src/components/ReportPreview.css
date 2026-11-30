@@ -158,3 +158,76 @@
     font-size: 12px;
   }
 }
+
+
+/* PDF document rendering */
+.report-document-paper-pdf {
+  width: 760px;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.report-pdf-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.report-pdf-page canvas:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.report-pdf-page > p {
+  padding: 24px;
+  text-align: center;
+  font-size: 14px;
+  color: #475569;
+}
+
+.report-pdf-page > p[role="alert"] {
+  color: #b91c1c;
+}
+
+
+/* HTML continuous document preview */
+.report-document-viewer-html {
+  overflow: hidden;
+  padding: 0;
+}
+
+.report-document-viewer-html .report-document-paper {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.report-document-viewer-html iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+
+/* DOCX document rendering */
+.report-document-paper-docx {
+  width: 816px;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.report-docx-page {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: #ffffff;
+}

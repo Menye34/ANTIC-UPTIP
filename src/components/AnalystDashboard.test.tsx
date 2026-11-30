@@ -9,7 +9,7 @@ const empty: AnalystDashboardData = {
   activity: [],
   attention: [],
   tools: [],
-  severity: { Critical: 0, High: 0, Medium: 0, Low: 0, Informational: 0 },
+  severity: { Critical: 0, High: 0, Medium: 0, Low: 0 },
 }
 
 function show(state: AnalystDashboardState) {
@@ -23,7 +23,23 @@ describe('Analyst dashboard presentation', () => {
     show({ status: 'ready', data: empty })
     expect(screen.getByRole('heading', { name: 'No assessments yet' })).toBeVisible()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    expect(screen.queryByText('Testing Results')).not.toBeInTheDocument()
+    for (const name of [
+      'Active Assessments',
+      'Total Findings',
+      'Critical & High Findings',
+      'Testing Results',
+    ]) {
+      const heading = screen.getByRole('heading', { name })
+      expect(heading).toBeVisible()
+
+      const card = heading.parentElement
+      expect(card).not.toBeNull()
+      expect(within(card!).getByText('0', { exact: true })).toBeVisible()
+    }
+
+    expect(screen.getByRole('heading', { name: 'Findings by Severity' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Needs your attention' })).toBeVisible()
+    expect(screen.queryByText('How it works', { exact: true })).not.toBeInTheDocument()
     expect(screen.queryByText('Available', { exact: true })).not.toBeInTheDocument()
     expect(within(screen.getByRole('main')).getByRole('link', { name: 'Create Assessment' })).toHaveAttribute('href', '/analyst/assessments/new')
   })
@@ -65,5 +81,120 @@ describe('Analyst dashboard presentation', () => {
     fireEvent.click(account)
     fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
     expect(signOut).toHaveBeenCalledOnce()
+  })
+})
+
+
+describe('Analyst dashboard navigation', () => {
+  it.each([
+    ['Draft', 'Continue Setup', '/scope'],
+    ['Ready', 'Open Assessment', ''],
+    ['Testing', 'Continue Testing', '/testing'],
+    ['Findings Available', 'View Findings', '/findings'],
+  ])('connects %s assessments to the correct page', (stage, action, suffix) => {
+    show({
+      status: 'ready',
+      data: {
+        ...empty,
+        assessments: [{
+          id: 'assessment-123',
+          name: 'Navigation fixture',
+          stage,
+          work: 'Current work',
+          ends: '30 Nov',
+          updated: 'Today',
+          action,
+        }],
+      },
+    })
+
+    const table = screen.getByRole('table')
+
+    expect(
+      within(table).getByRole('link', { name: action })
+    ).toHaveAttribute(
+      'href',
+      '/analyst/assessments/assessment-123' + suffix
+    )
+  })
+
+  it.each([
+    ['View Findings', '/findings'],
+    ['Continue Testing', '/testing'],
+    ['Open Assessment', ''],
+  ])('connects attention action %s using its assessment ID', (action, suffix) => {
+    show({
+      status: 'ready',
+      data: {
+        ...empty,
+        attention: [{
+          id: 'attention-event-456',
+          assessmentId: 'assessment-789',
+          title: 'Attention fixture',
+          context: 'Security assessment',
+          action,
+        }],
+      },
+    })
+
+    expect(
+      screen.getByRole('link', { name: action })
+    ).toHaveAttribute(
+      'href',
+      '/analyst/assessments/assessment-789' + suffix
+    )
+  })
+
+  it('keeps unsupported destination pages disabled', () => {
+    show({
+      status: 'ready',
+      data: {
+        ...empty,
+        assessments: [{
+          id: 'assessment-123',
+          name: 'Navigation fixture',
+          stage: 'Ready',
+          work: 'Ready',
+          ends: '30 Nov',
+          updated: 'Today',
+          action: 'Open Assessment',
+        }],
+      },
+    })
+
+    const main = within(screen.getByRole('main'))
+
+    expect(
+      main.getByRole('link', { name: 'View all assessments' })
+    ).toHaveAttribute('href', '/analyst/assessments')
+
+    for (const name of [
+      'View Audit Log',
+      'View Findings',
+    ]) {
+      expect(
+        main.getByRole('button', { name })
+      ).toBeDisabled()
+    }
+  })
+
+  it('does not navigate when the assessment ID is missing', () => {
+    show({
+      status: 'ready',
+      data: {
+        ...empty,
+        attention: [{
+          id: 'attention-event-456',
+          assessmentId: '',
+          title: 'Attention fixture',
+          context: 'Security assessment',
+          action: 'Continue Testing',
+        }],
+      },
+    })
+
+    expect(
+      screen.getByRole('button', { name: 'Continue Testing' })
+    ).toBeDisabled()
   })
 })

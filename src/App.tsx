@@ -31,8 +31,10 @@ function App() {
 
   if (path === '/first-login') return <FirstLogin onChanged={showLogin} onSessionEnded={showLogin} />
   const assessmentPath = /^\/analyst\/assessments\/[^/]+(?:\/(?:scope|targets|testing|findings(?:\/[^/]+)?|reports(?:\/[^/]+\/preview)?))?$/.test(path) ? path : undefined
-  if (assessmentPath || path === '/analyst/dashboard' || path === '/admin/dashboard' || path === '/workspace') {
-    return <Dashboard key={path} onSessionEnded={showLogin} assessmentPath={assessmentPath}
+  const assessmentsListActive = path === '/analyst/assessments'
+  const auditLogActive = path === '/analyst/audit-log'
+  if (auditLogActive || assessmentsListActive || assessmentPath || path === '/analyst/dashboard' || path === '/admin/dashboard' || path === '/workspace') {
+    return <Dashboard key={path} onSessionEnded={showLogin} assessmentPath={assessmentPath} assessmentsListActive={assessmentsListActive} auditLogActive={auditLogActive}
       createdBy={creation?.path === path ? creation.userId : undefined} navigate={navigate} />
   }
   return <Login sessionEnded={sessionEnded} onAuthenticated={showWorkspace} onPasswordChangeRequired={() => {

@@ -206,11 +206,7 @@ export default function ReportContainer({
       generationError={error}
       onGenerate={handleGenerate}
       onDownload={handleDownload}
-      onPreview={
-        report?.format === 'DOCX'
-          ? undefined
-          : selected => onPreview(selected.id)
-      }
+      onPreview={selected => onPreview(selected.id)}
     />
   )
 }

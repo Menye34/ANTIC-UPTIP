@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import ReportPreview from './ReportPreview'
+import PdfReportPage from './PdfReportPage'
+import usePdfReport from './usePdfReport'
+import { DocxReportPage } from './DocxReportPage'
+import { useDocxReport } from './useDocxReport'
 import type { GeneratedReport } from './ReportPage'
 import {
   getReport,
@@ -25,6 +29,11 @@ export default function ReportPreviewContainer({
   const [report, setReport] =
     useState<GeneratedReport>()
   const [previewUrl, setPreviewUrl] = useState('')
+  const [pdfArtifact, setPdfArtifact] = useState<Blob | null>(null)
+  const pdf = usePdfReport(pdfArtifact)
+  const [docxArtifact, setDocxArtifact] =
+    useState<Blob | null>(null)
+  const docx = useDocxReport(docxArtifact)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [downloading, setDownloading] = useState(false)
@@ -45,6 +54,8 @@ export default function ReportPreviewContainer({
     setLoading(true)
     setReport(undefined)
     setPreviewUrl('')
+    setPdfArtifact(null)
+    setDocxArtifact(null)
     setError('')
 
     async function loadPreview() {
@@ -59,13 +70,6 @@ export default function ReportPreviewContainer({
 
         setReport(metadata)
 
-        if (metadata.format === 'DOCX') {
-          setError(
-            'DOCX preview is unavailable. Download the report to view it.',
-          )
-          return
-        }
-
         const artifact = await getReportArtifact(
           assessmentId,
           reportId,
@@ -76,8 +80,14 @@ export default function ReportPreviewContainer({
 
         if (controller.signal.aborted) return
 
-        objectUrl = URL.createObjectURL(artifact.blob)
-        setPreviewUrl(objectUrl)
+        if (metadata.format === 'PDF') {
+          setPdfArtifact(artifact.blob)
+        } else if (metadata.format === 'DOCX') {
+          setDocxArtifact(artifact.blob)
+        } else {
+          objectUrl = URL.createObjectURL(artifact.blob)
+          setPreviewUrl(objectUrl)
+        }
       } catch (err) {
         if (controller.signal.aborted) return
 
@@ -205,6 +215,26 @@ export default function ReportPreviewContainer({
         </p>
       )}
 
+      {pdf.error && (
+        <p className="report-error" role="alert">
+          {pdf.error}
+        </p>
+      )}
+
+      {pdf.loading && (
+        <p role="status">Opening PDF document...</p>
+      )}
+
+      {docx.error && (
+        <p className="report-error" role="alert">
+          {docx.error}
+        </p>
+      )}
+
+      {docx.loading && (
+        <p role="status">Opening DOCX document...</p>
+      )}
+
       <ReportPreview
         key={report.id}
         report={report}
@@ -213,7 +243,30 @@ export default function ReportPreviewContainer({
           downloading ? undefined : handleDownload
         }
         pages={
-          previewUrl
+          report.format === 'PDF'
+            ? Array.from(
+                { length: pdf.totalPages },
+                (_, index) => ({
+                  id: report.id + '-page-' + (index + 1),
+                  content: pdf.document ? (
+                    <PdfReportPage
+                      document={pdf.document}
+                      pageNumber={index + 1}
+                    />
+                  ) : null,
+                }),
+              )
+            : report.format === 'DOCX'
+            ? docx.pages.map((page, index) => ({
+                id: report.id + '-' + page.id,
+                content: (
+                  <DocxReportPage
+                    page={page}
+                    pageNumber={index + 1}
+                  />
+                ),
+              }))
+            : previewUrl
             ? [
                 {
                   id: report.id,
@@ -225,7 +278,7 @@ export default function ReportPreviewContainer({
                       referrerPolicy="no-referrer"
                       style={{
                         width: '100%',
-                        height: '900px',
+                        height: '100%',
                         border: 0,
                       }}
                     />

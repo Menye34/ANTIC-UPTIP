@@ -25,6 +25,22 @@ def add_analyst(db, username):
     return user
 
 
+@pytest.fixture
+def non_analyst(db):
+    assert db.get(Role, 'Technical Administrator') is not None
+
+    user = User(
+        username='assessment-non-analyst',
+        role='Technical Administrator',
+        password_hash=hasher.hash('test-password'),
+        password_change_required=False,
+    )
+
+    db.add(user)
+    db.commit()
+    return user
+
+
 def sign_in(client, username):
     result = client.post('/api/v1/auth/login', json={'username': username, 'password': 'test-password'})
     assert result.status_code == 200
@@ -74,11 +90,11 @@ def test_rejects_invalid_fields_and_spoofing(client, db, payload):
     assert db.scalars(select(Assessment)).all() == []
 
 
-def test_auth_role_csrf_and_origin(client, db, user):
+def test_auth_role_csrf_and_origin(client, db, non_analyst):
     assert client.get(API).status_code == 401
     assert client.get(f'{API}/{uuid4()}').status_code == 401
     assert client.post(API, json={'name': 'Draft'}).status_code == 401
-    assert client.post(API, json={'name': 'Draft'}, headers=sign_in(client, user.username)).status_code == 403
+    assert client.post(API, json={'name': 'Draft'}, headers=sign_in(client, non_analyst.username)).status_code == 403
     assert client.get(API).status_code == 403
     analyst = add_analyst(db, 'csrf-analyst')
     headers = sign_in(client, analyst.username)
@@ -121,7 +137,7 @@ def test_creation_event_failure_rolls_back_assessment(client, db):
     assert db.scalars(select(AssessmentCreationEvent)).all() == []
 
 
-def test_replay_key_is_scoped_to_creator_and_security_checks(client, db, user):
+def test_replay_key_is_scoped_to_creator_and_security_checks(client, db, non_analyst):
     owner = add_analyst(db, 'replay-owner')
     other = add_analyst(db, 'replay-other')
     headers = sign_in(client, owner.username)
@@ -132,7 +148,7 @@ def test_replay_key_is_scoped_to_creator_and_security_checks(client, db, user):
     assert client.post(API, json=payload, headers={**headers, 'X-CSRF-Token': 'wrong'}).status_code == 403
     client.cookies.clear()
     assert client.post(API, json=payload, headers=headers).status_code == 401
-    non_analyst = sign_in(client, user.username)
+    non_analyst = sign_in(client, non_analyst.username)
     assert client.post(API, json=payload, headers={**non_analyst, 'Idempotency-Key': headers['Idempotency-Key']}).status_code == 403
     other_headers = sign_in(client, other.username)
     duplicate_key = client.post(API, json=payload,
@@ -161,3 +177,102 @@ def test_concurrent_same_key_creates_one_draft_and_event(client, db):
     assert first.json() == second.json()
     assert len(db.scalars(select(Assessment)).all()) == 1
     assert len(db.scalars(select(AssessmentCreationEvent)).all()) == 1
+
+
+def test_listing_returns_actual_assessment_data(client, db):
+    user = add_analyst(db, 'listing-data-analyst')
+    headers = sign_in(client, user.username)
+
+    created = client.post(API, json={
+        'name': 'Listing verification',
+        'start_date': '2026-11-26',
+        'end_date': '2026-12-05',
+    }, headers=headers)
+
+    assert created.status_code == 201
+    assessment = created.json()
+
+    response = client.get(API)
+    assert response.status_code == 200
+
+    assert response.json() == [{
+        'id': assessment['id'],
+        'reference': assessment['reference'],
+        'name': assessment['name'],
+        'status': assessment['status'],
+        'end_date': assessment['end_date'],
+        'updated_at': assessment['updated_at'],
+        'lead_analyst': user.username,
+    }]
+
+
+def test_listing_orders_assessments_by_latest_update(client, db):
+    from datetime import datetime, timezone
+
+    user = add_analyst(db, 'listing-order-analyst')
+    headers = sign_in(client, user.username)
+
+    identifiers = []
+
+    for name in ['First assessment', 'Second assessment']:
+        response = client.post(
+            API,
+            json={'name': name},
+            headers={
+                **headers,
+                'Idempotency-Key': str(uuid4()),
+            },
+        )
+        assert response.status_code == 201
+        identifiers.append(response.json()['id'])
+
+    first = db.get(Assessment, UUID(identifiers[0]))
+    second = db.get(Assessment, UUID(identifiers[1]))
+
+    first.updated_at = datetime(2026, 11, 26, tzinfo=timezone.utc)
+    second.updated_at = datetime(2026, 11, 25, tzinfo=timezone.utc)
+    db.commit()
+
+    response = client.get(API)
+    assert response.status_code == 200
+
+    assert [row['id'] for row in response.json()] == identifiers
+
+
+def test_listing_preserves_assignment_and_actual_lead(client, db):
+    owner = add_analyst(db, 'listing-owner')
+    assigned = add_analyst(db, 'listing-assigned')
+    outsider = add_analyst(db, 'listing-outsider')
+
+    headers = sign_in(client, owner.username)
+
+    response = client.post(
+        API,
+        json={'name': 'Assigned assessment'},
+        headers=headers,
+    )
+    assert response.status_code == 201
+    identifier = response.json()['id']
+
+    sign_in(client, assigned.username)
+    assert client.get(API).json() == []
+
+    db.add(AssessmentAssignment(
+        assessment_id=UUID(identifier),
+        analyst_id=assigned.id,
+    ))
+    db.commit()
+
+    response = client.get(API)
+    assert response.status_code == 200
+
+    rows = response.json()
+    assert len(rows) == 1
+    assert rows[0]['id'] == identifier
+    assert rows[0]['lead_analyst'] == owner.username
+
+    sign_in(client, outsider.username)
+    response = client.get(API)
+
+    assert response.status_code == 200
+    assert response.json() == []

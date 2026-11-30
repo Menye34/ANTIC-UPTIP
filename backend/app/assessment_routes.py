@@ -51,6 +51,10 @@ class AssessmentSummary(BaseModel):
     updated_at: datetime
 
 
+class AssessmentListItem(AssessmentSummary):
+    lead_analyst: str
+
+
 class AssessmentOverview(AssessmentSummary):
     description: str | None
     start_date: date | None
@@ -117,10 +121,23 @@ def create(body: CreateAssessment, request: Request, response: Response,
     return result
 
 
-@router.get('', response_model=list[AssessmentSummary])
+@router.get('', response_model=list[AssessmentListItem])
 def list_assessments(user: User = Depends(analyst), db: Session = Depends(get_db)):
-    return db.scalars(select(Assessment).where(accessible(user))
-                      .order_by(Assessment.updated_at.desc(), Assessment.id)).all()
+    lead = aliased(User)
+    rows = db.execute(
+        select(Assessment, lead.username)
+        .join(lead, Assessment.lead_analyst_id == lead.id)
+        .where(accessible(user))
+        .order_by(Assessment.updated_at.desc(), Assessment.id)
+    ).all()
+
+    return [
+        AssessmentListItem(
+            **AssessmentSummary.model_validate(assessment).model_dump(),
+            lead_analyst=username,
+        )
+        for assessment, username in rows
+    ]
 
 
 @router.get('/{assessment_id}', response_model=AssessmentOverview)

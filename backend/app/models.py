@@ -129,6 +129,50 @@ class ScopeEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class TargetEvent(Base):
+    """Historical record of assessment target changes."""
+
+    __tablename__ = 'target_events'
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('added', 'edited', 'removed', 'revalidated')",
+            name='ck_target_event_action',
+        ),
+        CheckConstraint(
+            "(action = 'added' AND before IS NULL AND after IS NOT NULL) OR "
+            "(action = 'removed' AND before IS NOT NULL AND after IS NULL) OR "
+            "(action IN ('edited', 'revalidated') AND "
+            "before IS NOT NULL AND after IS NOT NULL)",
+            name='ck_target_event_snapshots',
+        ),
+        CheckConstraint(
+            "actor_id IS NOT NULL OR action = 'revalidated'",
+            name='ck_target_event_actor',
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, default=uuid4
+    )
+    assessment_id: Mapped[UUID] = mapped_column(
+        ForeignKey('assessments.id'), index=True
+    )
+    target_id: Mapped[UUID]
+    actor_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey('users.id'), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(16))
+    before: Mapped[dict | None] = mapped_column(
+        JSON(none_as_null=True)
+    )
+    after: Mapped[dict | None] = mapped_column(
+        JSON(none_as_null=True)
+    )
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class AssessmentTarget(Base):
     __tablename__ = 'assessment_targets'
     __table_args__ = (

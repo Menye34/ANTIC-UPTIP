@@ -231,11 +231,18 @@ export default function AssessmentPage(props: AssessmentPageProps) {
   const findings = Boolean(findingsMatch)
   const assessmentId = findingsMatch?.[1]
   const findingId = findingsMatch?.[2]
+  const currentAssessmentMatch = props.path.match(
+    /^\/analyst\/assessments\/([^/]+)(?:\/|$)/
+  )
+  const currentAssessmentBase = !create && currentAssessmentMatch
+    ? '/analyst/assessments/' + currentAssessmentMatch[1]
+    : undefined
   const assessmentBase = '/analyst/assessments/' + assessmentId
   const scopeOverview = /\/(scope|targets)$/.test(props.path) ? props.path.replace(/\/(scope|targets)$/, '') : undefined
-  return <AnalystShell testingPath={testing ? props.path : undefined}
+  return <AnalystShell assessmentBasePath={currentAssessmentBase}
+    testingPath={testing ? props.path : undefined}
     findingsPath={findings && !findingId ? props.path : undefined}
-    reportPath={reports && !reportId ? props.path : undefined} targetsActive={targets} scopeOverview={scopeOverview} sidebar={reports ? !reportId : findings ? !findingId : testing || create || Boolean(scopeOverview)} createActive={create} displayName={props.username}
+    reportPath={reports && !reportId ? props.path : undefined} targetsActive={targets} scopeOverview={scopeOverview} sidebar={!reportId && !findingId} createActive={create} displayName={props.username}
     initials={props.username.slice(0, 2).toUpperCase()} signingOut={props.signingOut} onSignOut={props.onSignOut}>
     <main className={testing ? 'analyst-content testing-content' : create ? 'analyst-content' : 'analyst-content assessment-overview'}>
       {props.logoutFailed && <p role="alert">Unable to sign out. Please try again.</p>}
