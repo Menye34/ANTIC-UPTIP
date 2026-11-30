@@ -92,3 +92,22 @@ async def reason_service(service, *, settings=None, context=None):
         return parse_objective(result["answer"], service)
     except OllamaUnavailable:
         return fallback(service)
+
+
+async def reason_assessment(context, *, settings=None, ai_budget=8):
+    """Cover every accepted service with an advisory objective.
+
+    Bound local inference work per invocation. Remaining services receive
+    deterministic advisory objectives, not silent omissions.
+    """
+    if type(ai_budget) is not int or not 0 <= ai_budget <= 32:
+        raise ValueError("Invalid AI inference budget")
+    objectives = []
+    for index, service in enumerate(context.services):
+        if index < ai_budget:
+            objective = await reason_service(service, settings=settings,
+                                             context=context)
+        else:
+            objective = fallback(service)
+        objectives.append(objective)
+    return tuple(objectives)
