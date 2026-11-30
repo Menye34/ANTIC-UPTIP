@@ -464,8 +464,8 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
           <div className="findings-assistant-body">
             <div className="findings-assistant-context"><small>About this finding</small><strong>{selected.title}</strong>
               <p><span className={`findings-severity ${selected.severity.toLowerCase()}`}>{selected.severity}</span> {selected.affectedTarget} · {selected.source}</p></div>
-            <div className="findings-assistant-note"><strong>AI-generated advice</strong><p>It uses only this finding and its evidence. It never changes the finding or the tool results. Review the advice before you act on it.</p></div>
-            {selectedQuestion && (
+            {!selectedQuestion && <div className="findings-assistant-note"><strong>AI-generated advice</strong><p>It uses only this finding and its evidence. It never changes the finding or the tool results. Review the advice before you act on it.</p></div>}
+            {selectedQuestion && aiResponse?.status !== "unavailable" && (
               <p className="findings-assistant-query">
                 {selectedQuestion}
               </p>
@@ -477,20 +477,20 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
                   <span className="findings-ai-spinner" aria-hidden="true" />
                   <strong>Reading the finding and its evidence…</strong>
                 </div>
-                <p>Preparing an answer based on the available evidence.</p>
+                <div className="findings-ai-skeleton" aria-hidden="true"><span/><span/><span/></div><button type="button" onClick={() => { aiRequest.current?.abort(); aiRequest.current = null; setAIWorking(false); backToQuestions(); void loadAIHistory() }}>Cancel</button>
               </section>
             )}
 
             {displayedAnswer && (
               <section className="findings-assistant-response">
-                <h3>AI Answer</h3>
+                <h3 className="findings-ai-advice-label">AI-generated advice</h3>
 
                 <p className="findings-ai-answer">
                   {displayedAnswer.answer}
                 </p>
 
                 <div className="findings-ai-evidence">
-                  <h3>Evidence used</h3>
+                  <h3>Based on</h3>
 
                   {displayedAnswer.evidence.map(item => (
                     <details key={item.observation_id}>
@@ -522,9 +522,9 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
 
             {aiResponse?.status === 'insufficient_evidence' && (
               <section
-                className="findings-assistant-response findings-ai-warning"
+                className="findings-assistant-response"
                 role="status">
-                <h3>Not enough evidence</h3>
+                <h3>Not enough information</h3>
                 <p>{aiResponse.message}</p>
 
                 <button type="button" onClick={backToQuestions}>
@@ -559,8 +559,8 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
               </section>
             )}
 
-            {!selectedQuestion && (
-              <>
+            {(!selectedQuestion || aiResponse?.status === "unavailable") && (
+              <div className="findings-quick-actions">
                 <h3>What would you like to do?</h3>
 
                 {quickActions.map(item => (
@@ -568,7 +568,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
                     type="button"
                     className="findings-question"
                     key={item.action}
-                    disabled={aiWorking}
+                    disabled={aiWorking || aiResponse?.status === "unavailable"}
                     onClick={() => void openQuestion(
                       { action: item.action },
                       item.label
@@ -577,14 +577,14 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
                     <span aria-hidden="true">›</span>
                   </button>
                 ))}
-              </>
+              </div>
             )}
 
             <form onSubmit={event => {
               event.preventDefault()
               const value = question.trim()
 
-              if (value && value.length <= 500 && !aiWorking) {
+              if (value && value.length <= 500 && !aiWorking && aiResponse?.status !== "unavailable") {
                 void openQuestion(
                   { action: 'custom', question: value },
                   value
@@ -592,9 +592,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
               }
             }}>
               <label htmlFor="finding-question">
-                {displayedAnswer
-                  ? 'Ask another question'
-                  : 'Or ask your own question'}
+                {!selectedQuestion || aiResponse?.status === "unavailable" ? "Or ask your own question" : ""}
               </label>
 
               <div className="findings-ask">
@@ -602,19 +600,19 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
                   id="finding-question"
                   value={question}
                   maxLength={500}
-                  disabled={aiWorking}
+                  disabled={aiWorking || aiResponse?.status === "unavailable"}
                   onChange={event => setQuestion(event.target.value)}
-                  placeholder="Ask about this finding…" />
+                  placeholder={selectedQuestion && aiResponse?.status !== "unavailable" ? "Ask a follow-up question…" : "Ask about this finding…"} />
 
                 <button
                   type="submit"
-                  disabled={!question.trim() || aiWorking}>
+                  disabled={!question.trim() || aiWorking || aiResponse?.status === "unavailable"}>
                   Ask
                 </button>
               </div>
             </form>
 
-            {!selectedQuestion && (
+            {(!selectedQuestion || aiResponse?.status === "unavailable") && (
               <div className="findings-earlier">
                 <strong>Earlier questions</strong>
 
