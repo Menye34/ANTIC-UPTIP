@@ -10,6 +10,7 @@ import type { FindingSummary, FindingDetail } from '../services/findings'
 export type FindingSeverity = 'Critical' | 'High' | 'Medium' | 'Low'
 export type ConsolidatedFinding = {
   id: string; title: string; severity: FindingSeverity; affectedTarget: string; source: string
+  sources?: string[]; reviewStatus?: 'Needs Review' | 'Reviewed' | 'Not Required'
   sourceTest: string; description: string; impact: string; securityControl: string
   observedCondition: string; detectedIssue: string; remediation: string; originalToolOutput?: string
 }
@@ -40,6 +41,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
   const [search, setSearch] = useState('')
   const [severity, setSeverity] = useState('')
   const [source, setSource] = useState('')
+  const [reviewStatus, setReviewStatus] = useState('')
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [selectedQuestion, setSelectedQuestion] = useState('')
@@ -162,9 +164,9 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
 
   const filtered = useMemo(() => findings.filter(f =>
     (!search || [f.title, f.affectedTarget].some(v => typeof v === 'string' && v.toLowerCase().includes(search.toLowerCase()))) &&
-    (!severity || f.severity === severity) && (!source || f.source === source)), [findings, search, severity, source])
+    (!severity || f.severity === severity) && (!source || (f.sources ?? [f.source]).includes(source)) && (!reviewStatus || f.reviewStatus === reviewStatus)), [findings, search, severity, source, reviewStatus])
   const selected = suppliedFindings !== undefined ? findings.find(f => f.id === findingId) : findingDetail
-  const sources = [...new Set(findings.map(f => f.source).filter((value): value is string => typeof value === 'string'))]
+  const sources = [...new Set(findings.flatMap(f => f.sources ?? [f.source]).filter((value): value is string => typeof value === 'string'))]
   const inReview = assessment?.status === 'Finding Review'
   const quickActions = [
     { action: 'explain_finding', label: 'Explain this finding' },
@@ -678,8 +680,8 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
     {!inReview && <p className="findings-lifecycle" role="status">This assessment has not yet reached Finding Review. Current status: {assessment.status}.</p>}
     {findingsLoading ? <p role="status">Loading verified findings…</p> : findingsError ? <section className="analyst-card" role="alert"><p>{findingsError}</p><button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></section> : <><div className="findings-metrics">{(['Total Findings', ...displayLevels] as const).map(label => {
       const count = label === 'Total Findings' ? findings.length : levels.some(level => level === label) ? findings.filter(f => f.severity === label).length : '—'
-      return <section className="analyst-card" key={label}><span>{label}</span><strong>{count}</strong>
-        <small>{label === 'Total Findings' ? 'All consolidated findings' : `${label}-severity findings`}</small></section>
+      return <section className="analyst-card" key={label} data-level={label}><span>{label}</span><strong>{count}</strong>
+        <small>{label === 'Total Findings' ? 'All findings' : label === 'Unclassified' ? 'Severity not assigned' : label === 'Informational' ? 'Informational' : `${label} severity`}</small></section>
     })}</div>
     <section className="analyst-card findings-list" aria-label="Security Findings">
       <h2>Security Findings</h2>
@@ -691,10 +693,10 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
           <label><span className="sr-only">Severity</span><select value={severity} onChange={event => setSeverity(event.target.value)}>
             <option value="">Severity</option>{levels.map(level => <option key={level}>{level}</option>)}</select></label>
           <label><span className="sr-only">Source</span><select value={source} onChange={event => setSource(event.target.value)}>
-            <option value="">Source</option>{sources.map(item => <option key={item}>{item}</option>)}</select></label></div>
+            <option value="">Source</option>{sources.map(item => <option key={item}>{item}</option>)}</select></label><label><span className="sr-only">Review Status</span><select value={reviewStatus} onChange={event => setReviewStatus(event.target.value)} disabled={!findings.some(f => f.reviewStatus !== undefined)} title="Review status requires classification metadata"><option value="">Review Status</option><option>Needs Review</option><option>Reviewed</option></select></label></div>
         <div className="findings-table-scroll"><table><thead><tr><th>Finding</th><th>Affected Target</th><th>Severity</th><th>Sources</th><th>Action</th></tr></thead>
-          <tbody>{filtered.map(f => <tr key={f.id}><td><strong>{f.title}</strong></td><td>{f.affectedTarget}</td>
-            <td>{f.severity}</td><td>{f.source}</td><td><button type="button" className="findings-text-button" disabled={!onFinding} onClick={() => onFinding?.(f.id)}>View Details</button></td></tr>)}</tbody></table></div>
+          <tbody>{filtered.map(f => <tr key={f.id}><td><strong>{f.title}</strong>{f.reviewStatus === "Needs Review" && <small className="findings-review-indicator">Needs Review</small>}</td><td>{f.affectedTarget}</td>
+            <td>{f.severity}</td><td>{(f.sources ?? [f.source]).join(", ")}</td><td><button type="button" className="findings-text-button" disabled={!onFinding} onClick={() => onFinding?.(f.id)}>View Details</button></td></tr>)}</tbody></table></div>
         {filtered.length === 0 && <p role="status">No findings match your filters.</p>}
         <footer className="findings-list-footer"><span>Showing {filtered.length} of {findings.length} findings</span>
           <button
