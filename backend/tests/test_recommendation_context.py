@@ -50,3 +50,15 @@ def test_latest_open_evidence_per_endpoint():
     assert collect_services([new, old]) == collect_services([old, new])
     assert len(collect_services([old, new])) == 1
     assert collect_services([old, new])[0].version == "2.0"
+
+
+@pytest.mark.parametrize("label,expected", [
+    ("Custom Service / v2", "Custom Service / v2"),
+    ("Vendor:Product+TLS?", "Vendor:Product+TLS?"),
+    ("X" * 200, "X" * 200),
+    (None, "unknown"),
+    ("", "unknown"),
+    ("   ", "unknown"),
+])
+def test_no_service_name_allowlist(label, expected):
+    assert service_fact(observation(service=label)).service == expected
