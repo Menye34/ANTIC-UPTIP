@@ -229,13 +229,6 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
       {completed ? <p>Testing was completed on {new Date(review.completion!.completed_at).toLocaleString()}.</p>
         : <p>Review these items before you end the testing phase.</p>}
       {!completed && !review.can_complete && review.lifecycle_status === 'Testing' && <p>Only the assessment creator can complete testing. Assigned analysts can review this assessment.</p>}
-      <div className="testing-completion-results" aria-label="Results Summary">
-        {['Recorded Observations', 'Findings', 'Needs Review'].map(label => (
-          <section className="analyst-card" key={label}>
-            <p>{label}</p><strong aria-label="Not available">—</strong>
-          </section>
-        ))}
-      </div>
       <div className="testing-completion-checks">
         <div className="testing-completion-check">
           <div><h3>{completed ? 'Tests' : 'Running or failed tests'}</h3><p>{running ? `${running} active or queued test activities remain.`
@@ -243,14 +236,14 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
             : s!.total === 0 ? 'No tests have been scheduled.' : `${s!.counts.Completed} tests completed.`}</p>
             {Boolean(s!.recovery_required_requests) && <p>{s!.recovery_required_requests} execution request(s) require recovery verification.</p>}</div>
           <span className="testing-completion-status" data-state={running || failed || !s!.total ? 'attention' : 'clear'}>{running || failed || !s!.total ? 'Needs attention' : 'Clear'}</span>
-          {!completed && <button type="button" className="analyst-link" onClick={onContinue}>View Tests</button>}
+          {!completed && (running > 0 || failed > 0 || !s!.total) && <button type="button" className="analyst-link" onClick={onContinue}>View Tests</button>}
         </div>
         <div className="testing-completion-check">
           <div><h3>{completed ? 'Recommendations' : 'Pending recommendations'}</h3>
             <p>{s!.decision_counts.pending_completion ? `${s!.decision_counts.pending_completion} recommendation(s) are waiting for a decision.` : 'No recommendations are waiting for a decision.'}</p>
             {Boolean(s!.decision_counts.deferred) && <p>{s!.decision_counts.deferred} deferred recommendation(s) still require review.</p>}</div>
           <span className="testing-completion-status" data-state={s!.decision_counts.pending_completion ? 'attention' : 'clear'}>{s!.decision_counts.pending_completion ? 'Needs attention' : 'Clear'}</span>
-          {!completed && <button type="button" className="analyst-link" onClick={onRecommendations}>Review Recommendations</button>}
+          {!completed && s!.decision_counts.pending_completion > 0 && <button type="button" className="analyst-link" onClick={onRecommendations}>Review Recommendations</button>}
         </div>
         <div className="testing-completion-check">
           <div><h3>Results processing</h3>
@@ -273,12 +266,22 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
           <button type="button" disabled={submitting || unresolved || Boolean(confirmation) || !csrfToken} onClick={() => { void act(item.id, 'Deferred') }}>Defer</button>
         </div>)}
       </section>}
+      <section className="testing-completion-summary"><h3>Results Summary</h3>
+      <div className="testing-completion-results" aria-label="Results Summary">
+        {['Recorded Observations', 'Findings', 'Needs Review'].map(label => (
+          <section className="analyst-card" key={label}>
+            <p>{label}</p><strong aria-label="Not available">—</strong>
+          </section>
+        ))}
+      </div>
+      </section>
+      <div className="testing-completion-footer">
       <p className="testing-completion-help">{completed ? 'The assessment is now in Finding Review.' : ready ? 'Completing testing moves this assessment to Finding Review.' : 'Complete Testing becomes available once all required checks have passed.'}</p>
       <div className="testing-completion-actions">
         {completed ? <button type="button" className="analyst-create" disabled={!onContinueToFindings || Boolean(error)} onClick={onContinueToFindings}>Continue to Findings</button>
           : <><button type="button" onClick={onContinue}>Continue Testing</button>
             <button ref={completeButton} type="button" className="analyst-create" disabled={!canBegin || Boolean(confirmation)} onClick={openConfirmation}>Complete Testing</button></>}
-      </div>
+      </div></div>
     </section>}
     <dialog ref={dialog} className="testing-completion-dialog" aria-labelledby="testing-completion-confirm-title"
       onCancel={event => { event.preventDefault(); cancelConfirmation() }}>
