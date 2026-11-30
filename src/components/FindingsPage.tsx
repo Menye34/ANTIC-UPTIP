@@ -436,9 +436,9 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
       <h1>Finding unavailable</h1><p>This finding could not be verified for the assessment.</p></section> : <>
       <header className="findings-detail-heading"><h1>{selected.title}</h1><span className={`findings-severity ${selected.severity.toLowerCase()}`}>{selected.severity}</span></header>
       <section className="analyst-card"><h2>Finding Information</h2><dl className="findings-fields three">
-        <div><dt>Severity</dt><dd>{selected.severity}</dd></div><div><dt>Sources</dt><dd>{selected.source}</dd></div>
-        <div><dt>Review Status</dt><dd>Not available</dd></div></dl>
-        <div className="findings-classification"><h2>Severity Classification</h2><dl className="findings-fields three"><div><dt>Detection Source</dt><dd>{selected.source}</dd></div><div><dt>Reported Severity</dt><dd>Not available</dd></div><div><dt>Confidence</dt><dd>Not available</dd></div></dl><p>Current recorded severity: {selected.severity}. Original classification metadata is not supplied by the current API.</p></div></section>
+        <div><dt>Severity</dt><dd>{selected.severity}</dd></div><div><dt>Sources</dt><dd>{(selected.sources ?? [selected.source]).join(", ")}</dd></div>
+        <div><dt>Review Status</dt><dd>{selected.reviewStatus ?? "Not available"}</dd></div></dl>
+        <div className="findings-classification"><h2>Severity Classification</h2><table><thead><tr><th>Detection Source</th><th>Reported Severity</th><th>Confidence</th></tr></thead><tbody>{(selected.sources ?? [selected.source]).map(source => <tr key={source}><td>{source}</td><td>Not available</td><td>Not available</td></tr>)}</tbody></table><p>Original classification metadata is not available.</p></div></section>
       <div className="findings-two">
         <section className="analyst-card"><h2>Description</h2><p>{selected.description}</p></section>
         <section className="analyst-card"><h2>Potential Impact</h2><p>{selected.impact}</p></section>
@@ -454,7 +454,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
           {selected.originalToolOutput ? <pre>{selected.originalToolOutput}</pre> : <p>Original tool output is not attached to this finding.</p>}
         </details></details></section>
       <section className="analyst-card"><h2>Remediation</h2><p>{selected.remediation}</p></section>
-      <section className="analyst-card"><h2>Analyst Notes</h2><p>Analyst notes are not available from the current API.</p></section>
+      <section className="analyst-card findings-notes"><header><h2>Analyst Notes</h2><button type="button" className="findings-text-button" disabled title="Saving notes requires backend integration">Add Note</button></header><p>Analyst notes are not available from the current API.</p></section>
       <section className="analyst-card"><h2>AI Assistance</h2><button type="button" className="analyst-create" onClick={() => setAssistantOpen(true)}>Ask AI About This Finding</button></section>
       {assistantOpen && <div className="findings-overlay" onClick={closeAssistant}>
         <aside ref={assistantPanelRef} tabIndex={-1} className="findings-assistant" role="dialog" aria-modal="true" aria-label="AI Assistant" onClick={event => event.stopPropagation()}>
