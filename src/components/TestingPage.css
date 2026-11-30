@@ -757,3 +757,21 @@
 .testing-completion-results p { margin: 0; color: #475569; font-size: 13px; }
 .testing-completion-results strong { font-size: 26px; color: #1e293b; line-height: 1.2; }
 @media (max-width: 700px) { .testing-completion-results { grid-template-columns: 1fr; gap: 12px; } }
+
+/* TC-02 Figma content layout, shared by completion states */
+.testing-completion-review { padding: 20px 24px 24px; }
+.testing-completion-review > h2, .testing-completion-summary > h3 { font-size: 16px; font-weight: 600; margin: 0; color: #1e293b; }
+.testing-completion-checks { border-top: 0; display: grid; gap: 20px; }
+.testing-completion-check { padding: 16px 0; gap: 16px; }
+.testing-completion-check h3 { font-size: 15px; font-weight: 500; margin: 0 0 4px; }
+.testing-completion-check p { color: #475569; line-height: 20px; }
+.testing-completion-status { font-weight: 500; line-height: 20px; padding: 5px 10px; }
+.testing-completion-summary { margin-top: 20px; display: grid; gap: 12px; }
+.testing-completion-results { margin: 0; }
+.testing-completion-results > .analyst-card { gap: 12px; border-radius: 8px; border: 1px solid #e2e8f0; }
+.testing-completion-results p { font-size: 12px; }
+.testing-completion-results strong { font-size: 24px; font-weight: 600; }
+.testing-completion-footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+.testing-completion-footer .testing-completion-help { flex: 1; margin: 0 !important; font-size: 13px; color: #475569; line-height: 20px; }
+.testing-completion-footer .testing-completion-actions > button:not(.analyst-create) { background: #eff6ff; color: #2563eb; border-color: #eff6ff; font-size: 14px; font-weight: 600; }
+.testing-completion-footer .testing-completion-actions > .analyst-create { background: #2563eb; color: white; border-color: #2563eb; }
