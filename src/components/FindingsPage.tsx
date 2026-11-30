@@ -21,6 +21,7 @@ type Props = {
   findings?: ConsolidatedFinding[]
 }
 const levels: FindingSeverity[] = ['Critical', 'High', 'Medium', 'Low']
+const displayLevels = [...levels, 'Informational', 'Unclassified'] as const
 
 export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, onTesting, onReport, findingId, onFinding, onBack, findings: suppliedFindings }: Props) {
   const expiredReported = useRef(false)
@@ -433,8 +434,9 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
       <h1>Finding unavailable</h1><p>This finding could not be verified for the assessment.</p></section> : <>
       <header className="findings-detail-heading"><h1>{selected.title}</h1><span className={`findings-severity ${selected.severity.toLowerCase()}`}>{selected.severity}</span></header>
       <section className="analyst-card"><h2>Finding Information</h2><dl className="findings-fields three">
-        <div><dt>Severity</dt><dd>{selected.severity}</dd></div><div><dt>Detection Source</dt><dd>{selected.source}</dd></div>
-        <div><dt>Source Test</dt><dd>{selected.sourceTest}</dd></div></dl></section>
+        <div><dt>Severity</dt><dd>{selected.severity}</dd></div><div><dt>Sources</dt><dd>{selected.source}</dd></div>
+        <div><dt>Review Status</dt><dd>Not available</dd></div></dl>
+        <div className="findings-classification"><h2>Severity Classification</h2><dl className="findings-fields three"><div><dt>Detection Source</dt><dd>{selected.source}</dd></div><div><dt>Reported Severity</dt><dd>Not available</dd></div><div><dt>Confidence</dt><dd>Not available</dd></div></dl><p>Current recorded severity: {selected.severity}. Original classification metadata is not supplied by the current API.</p></div></section>
       <div className="findings-two">
         <section className="analyst-card"><h2>Description</h2><p>{selected.description}</p></section>
         <section className="analyst-card"><h2>Potential Impact</h2><p>{selected.impact}</p></section>
@@ -444,12 +446,13 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
         <div><dt>Security Control</dt><dd>{selected.securityControl}</dd></div>
         <div><dt>Observed Condition</dt><dd>{selected.observedCondition}</dd></div></dl></section>
       <section className="analyst-card"><h2>Supporting Evidence</h2>
-        <dl className="findings-fields evidence"><div><dt>Detected Issue</dt><dd><strong>{selected.detectedIssue}</strong></dd></div>
+        <details className="findings-source-evidence"><summary>{selected.source}</summary><dl className="findings-fields evidence"><div><dt>Detected Issue</dt><dd><strong>{selected.detectedIssue}</strong></dd></div>
           <div><dt>Detection Source</dt><dd><strong>{selected.source}</strong><p>{selected.sourceTest}</p></dd></div></dl>
         <details className="findings-tool-output"><summary>Original Tool Output</summary>
           {selected.originalToolOutput ? <pre>{selected.originalToolOutput}</pre> : <p>Original tool output is not attached to this finding.</p>}
-        </details></section>
+        </details></details></section>
       <section className="analyst-card"><h2>Remediation</h2><p>{selected.remediation}</p></section>
+      <section className="analyst-card"><h2>Analyst Notes</h2><p>Analyst notes are not available from the current API.</p></section>
       <section className="analyst-card"><h2>AI Assistance</h2><button type="button" className="analyst-create" onClick={() => setAssistantOpen(true)}>Ask AI About This Finding</button></section>
       {assistantOpen && <div className="findings-overlay" onClick={closeAssistant}>
         <aside ref={assistantPanelRef} tabIndex={-1} className="findings-assistant" role="dialog" aria-modal="true" aria-label="AI Assistant" onClick={event => event.stopPropagation()}>
@@ -673,8 +676,8 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
       <p>Explore consolidated security findings, inspect supporting evidence, and prepare findings for reporting.</p></div>
       <button type="button" className="analyst-create" onClick={() => setManualOpen(true)}>+ Add Manual Finding</button></header>
     {!inReview && <p className="findings-lifecycle" role="status">This assessment has not yet reached Finding Review. Current status: {assessment.status}.</p>}
-    {findingsLoading ? <p role="status">Loading verified findings…</p> : findingsError ? <section className="analyst-card" role="alert"><p>{findingsError}</p><button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></section> : <><div className="findings-metrics">{(['Total Findings', ...levels] as const).map(label => {
-      const count = label === 'Total Findings' ? findings.length : findings.filter(f => f.severity === label).length
+    {findingsLoading ? <p role="status">Loading verified findings…</p> : findingsError ? <section className="analyst-card" role="alert"><p>{findingsError}</p><button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></section> : <><div className="findings-metrics">{(['Total Findings', ...displayLevels] as const).map(label => {
+      const count = label === 'Total Findings' ? findings.length : levels.some(level => level === label) ? findings.filter(f => f.severity === label).length : '—'
       return <section className="analyst-card" key={label}><span>{label}</span><strong>{count}</strong>
         <small>{label === 'Total Findings' ? 'All consolidated findings' : `${label}-severity findings`}</small></section>
     })}</div>
@@ -689,7 +692,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
             <option value="">Severity</option>{levels.map(level => <option key={level}>{level}</option>)}</select></label>
           <label><span className="sr-only">Source</span><select value={source} onChange={event => setSource(event.target.value)}>
             <option value="">Source</option>{sources.map(item => <option key={item}>{item}</option>)}</select></label></div>
-        <div className="findings-table-scroll"><table><thead><tr><th>Finding</th><th>Affected Target</th><th>Severity</th><th>Source</th><th>Action</th></tr></thead>
+        <div className="findings-table-scroll"><table><thead><tr><th>Finding</th><th>Affected Target</th><th>Severity</th><th>Sources</th><th>Action</th></tr></thead>
           <tbody>{filtered.map(f => <tr key={f.id}><td><strong>{f.title}</strong></td><td>{f.affectedTarget}</td>
             <td>{f.severity}</td><td>{f.source}</td><td><button type="button" className="findings-text-button" disabled={!onFinding} onClick={() => onFinding?.(f.id)}>View Details</button></td></tr>)}</tbody></table></div>
         {filtered.length === 0 && <p role="status">No findings match your filters.</p>}
