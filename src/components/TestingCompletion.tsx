@@ -229,6 +229,13 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
       {completed ? <p>Testing was completed on {new Date(review.completion!.completed_at).toLocaleString()}.</p>
         : <p>Review these items before you end the testing phase.</p>}
       {!completed && !review.can_complete && review.lifecycle_status === 'Testing' && <p>Only the assessment creator can complete testing. Assigned analysts can review this assessment.</p>}
+      <div className="testing-completion-results" aria-label="Results Summary">
+        {['Recorded Observations', 'Findings', 'Needs Review'].map(label => (
+          <section className="analyst-card" key={label}>
+            <p>{label}</p><strong aria-label="Not available">—</strong>
+          </section>
+        ))}
+      </div>
       <div className="testing-completion-checks">
         <div className="testing-completion-check">
           <div><h3>{completed ? 'Tests' : 'Running or failed tests'}</h3><p>{running ? `${running} active or queued test activities remain.`
@@ -246,14 +253,10 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
           {!completed && <button type="button" className="analyst-link" onClick={onRecommendations}>Review Recommendations</button>}
         </div>
         <div className="testing-completion-check">
-          <div><h3>Candidate findings</h3>
-            <p>{s!.candidate_findings === null
-              ? 'A verified candidate findings count is not available yet.'
-              : s!.candidate_findings === 0
-                ? 'No candidate findings were identified.'
-                : `${s!.candidate_findings} candidate finding${s!.candidate_findings === 1 ? '' : 's'} identified for review in the Findings stage.`}</p>
+          <div><h3>Results processing</h3>
+            <p>{processing ? 'Some test results require processing or verification.' : 'All available test results have been processed.'}</p>
           </div>
-          <span className="testing-completion-status" data-state="next">Next stage</span>
+          <span className="testing-completion-status" data-state={processing ? 'attention' : 'clear'}>{processing ? 'Needs attention' : 'Clear'}</span>
         </div>
         <div className="testing-completion-check">
           <div><h3>Processing errors</h3><p>{processing ? `${processing} processing issue(s) or incomplete processing records require attention.` : 'No outstanding processing issues were reported.'}</p></div>
@@ -283,9 +286,7 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
       <p>This ends the testing phase for {confirmation?.assessment_name}. No new tests will start, and the assessment moves to Finding Review.</p>
       <ul><li>{confirmation?.summary.counts.Completed ?? '—'} tests completed</li>
         <li>{confirmation?.summary.decision_counts.pending_completion ?? '—'} recommendations waiting for a decision</li>
-        <li>{confirmation?.summary.candidate_findings == null
-          ? 'Candidate findings will be reviewed in the next stage'
-          : `${confirmation.summary.candidate_findings} candidate finding(s) identified for review`}</li></ul>
+        <li>{'Findings will be reviewed in the next stage'}</li></ul>
       <div className="testing-completion-actions">
         <button type="button" disabled={submitting} onClick={cancelConfirmation}>Cancel</button>
         <button type="button" className="analyst-create" disabled={submitting || !canBegin || !confirmation}
