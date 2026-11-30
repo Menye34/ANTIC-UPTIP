@@ -621,3 +621,36 @@
   flex: 1 1 0;
   min-width: 0;
 }
+
+/* Scalable recommendation selection — T-04B/C/D. */
+.testing-recommendation-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.testing-endpoint-group { border: 1px solid #dce4ef; border-radius: 6px; padding: 16px; display: grid; gap: 12px; }
+.testing-option-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.testing-option-heading h3, .testing-option-heading h4 { margin: 0; }
+.testing-mode { flex: none; background: #eff6ff; color: #1d4ed8; border-radius: 6px; padding: 4px 8px; font-size: 12px; line-height: 18px; }
+.testing-tool-name { display: block; color: #2563eb; font-size: 13px; margin: 8px 0; }
+.testing-test-option { min-width: 0; padding: 16px; border: 1px solid #dce4ef; border-radius: 6px; overflow-wrap: anywhere; }
+.testing-test-option h4 { margin: 0; font-size: 14px; }
+.testing-test-option p { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: #475569; }
+.testing-option-list { display: grid; gap: 16px; }
+.testing-selectable-option { position: relative; }
+.testing-selectable-option .testing-test-option { padding-left: 48px; }
+.testing-option-checkbox { position: absolute; top: 19px; left: 16px; }
+.testing-option-checkbox input { width: 20px; height: 20px; accent-color: #2563eb; cursor: pointer; }
+.testing-selection-dialog { width: min(624px, 100vw); }
+.testing-selection-dialog .testing-review-body { padding-top: 24px; }
+.testing-selection-footer > p { flex-basis: 100%; margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.testing-selected-start[open] { display: flex; flex-direction: column; width: min(720px, calc(100vw - 32px)); max-width: 720px; max-height: 90dvh; overflow: hidden; }
+.testing-selected-start .testing-start-header, .testing-selected-start .testing-start-footer { flex: none; }
+.testing-selected-start .testing-start-body { overflow-y: auto; min-height: 0; padding-top: 20px; }
+.testing-selected-start .testing-start-body > .testing-option-heading h3 { margin: 0; }
+.testing-batch-readiness { background: #eff6ff; border-radius: 6px; padding: 16px; }
+.testing-readiness[data-ready="true"] { color: #166534; }
+.testing-option-heading .analyst-link { margin: 0; white-space: nowrap; }
+.testing-recommendation-item .testing-recommendation-status { float: right; }
+@media (max-width: 700px) {
+  .testing-option-heading { flex-wrap: wrap; }
+  .testing-selection-footer { padding: 16px; }
+  .testing-selection-footer button { flex: 1 1 auto; }
+  .testing-selected-start .testing-start-footer { flex-wrap: wrap; }
+}

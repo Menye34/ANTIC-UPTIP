@@ -1,13 +1,13 @@
 import Details from './ExecutionDetailsDrawer'
-import StartRecommendedTest from './StartRecommendedTest'
+import StartSelectedTests from './StartSelectedTests'
+import RecommendationSelection from './RecommendationSelection'
+import { groupRecommendations, recommendationStatus, testMode } from './recommendationPresentation'
 import TestingCompletion from './TestingCompletion'
-import { decideRecommendation } from '../services/testingCompletion'
 import type { CompletionOperation } from './TestingCompletion'
-import clock from '../assets/testing/Clock.svg'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AssessmentStartError } from '../services/assessmentStart'
 import { getTesting, getRecommendations } from '../services/testing'
-import type { TestingData, Recommendation, RecommendationData } from '../services/testing'
+import type { TestingData, RecommendationData } from '../services/testing'
 import plus from '../assets/testing/Plus.svg'
 import information from '../assets/testing/Information.svg'
 import marker from '../assets/testing/Marker.svg'
@@ -37,91 +37,6 @@ const eventNames: Record<string, string> = {
 }
 function eventLabel(event: string) {
   return eventNames[event] ?? event.replace(/_/g, ' ')
-}
-
-function SuggestionFields({ recommendation }: { recommendation: Recommendation }) {
-  return <dl className="testing-review-fields testing-three-fields">
-    <div><dt>Target</dt><dd>{recommendation.target}</dd></div>
-    <div><dt>Service</dt><dd>{recommendation.service ?? 'Not identified'}</dd></div>
-    <div><dt>Port</dt><dd>{recommendation.port ?? 'Not identified'}</dd></div>
-  </dl>
-}
-
-function RecommendationReview({ assessmentId, recommendation, onClose, onExpired, csrfToken, onChanged }: {
-  assessmentId: string; recommendation: Recommendation; onClose: () => void; onExpired: () => void; csrfToken: string; onChanged: () => void
-}) {
-  const [saving, setSaving] = useState(false)
-  const [decisionError, setDecisionError] = useState('')
-  const [uncertain, setUncertain] = useState(false)
-  const pending = useRef(false)
-  const decisionController = useRef<AbortController | null>(null)
-  useEffect(() => () => decisionController.current?.abort(), [])
-  async function decide(outcome: 'Accepted' | 'Rejected') {
-    if (pending.current || uncertain || !csrfToken) return
-    pending.current = true; setSaving(true); setDecisionError('')
-    const controller = new AbortController(); decisionController.current = controller
-    try {
-      await decideRecommendation(assessmentId, recommendation.id, 'Reviewed', csrfToken, controller.signal, outcome)
-      const verified = await getRecommendations(assessmentId, controller.signal)
-      const current = verified.recommendations.find(item => item.id === recommendation.id)
-      if (!current || current.decision !== 'Reviewed' || current.review_outcome !== outcome) throw new Error('Review not verified')
-      if (!controller.signal.aborted) { onChanged(); onClose() }
-    } catch (failure) {
-      if (controller.signal.aborted) return
-      if (failure instanceof AssessmentStartError && failure.status === 401) onExpired()
-      const unknown = !(failure instanceof AssessmentStartError) || failure.status >= 500 || [408,429].includes(failure.status)
-      setUncertain(unknown)
-      setDecisionError(unknown ? 'Review outcome is unverified. Close and refresh recommendations before another decision.' : 'The decision was not saved. Refresh the current assessment before retrying.')
-      onChanged()
-    } finally { if (!controller.signal.aborted) { pending.current=false;setSaving(false) } }
-  }
-
-  const dialog = useRef<HTMLDialogElement>(null)
-  const closeButton = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const element = dialog.current
-    element?.showModal()
-    closeButton.current?.focus()
-    return () => { element?.close(); if (trigger?.isConnected) trigger.focus() }
-  }, [])
-  return <dialog ref={dialog} className="testing-review-dialog" aria-labelledby="recommendation-review-title"
-    onCancel={event => { event.preventDefault(); if (!saving) onClose() }}>
-    <header className="testing-review-header"><h2 id="recommendation-review-title">Review Recommendation</h2>
-      <button ref={closeButton} type="button" aria-label="Close recommendation review" disabled={saving} onClick={onClose}>×</button></header>
-    <div className="testing-review-body">
-        <section aria-label="Selected Suggestion"><h3>{recommendation.title}</h3><span className="testing-recommendation-status">{recommendation.decision === null && <img src={clock} alt="" />}{recommendation.decision === 'Reviewed' ? recommendation.review_outcome ?? 'Reviewed' : recommendation.decision ?? 'Pending Review'}</span></section>
-        <section aria-label="Recommendation Information"><h3>Recommendation Information</h3><SuggestionFields recommendation={recommendation} /></section>
-        <section><h3>Why is this recommended?</h3>{(recommendation.explanation ?? [recommendation.reason]).map((text, index) => <p key={index}>{text}</p>)}</section>
-        <section aria-label="Source Test"><h3>Source Test</h3><dl className="testing-review-fields testing-three-fields">
-          <div><dt>Test</dt><dd>{recommendation.source_test?.test_name ?? 'Not available'}</dd></div>
-          <div><dt>Tool</dt><dd>{recommendation.source_test?.tool ?? 'Not available'}</dd></div>
-          <div><dt>Status</dt><dd>{recommendation.source_test
-            ? <span className="testing-state testing-status-badge" data-status={recommendation.source_test.status}>{recommendation.source_test.status}</span> : 'Not available'}</dd></div>
-        </dl></section>
-        <section aria-label="Proposed Test"><h3>Proposed Test</h3>{recommendation.proposed_test ? <>
-          <dl className="testing-review-fields testing-proposed-fields"><div><dt>Test</dt><dd>{recommendation.proposed_test.name}</dd></div><div><dt>Proposed Tool</dt><dd>{recommendation.proposed_test.tool}</dd></div></dl><h4>Test Description</h4>
-          <p>{recommendation.proposed_test.id === 'http-server-assessment'
-            ? 'Examines the web server for security misconfigurations, outdated software, and potentially exposed files and resources.'
-            : recommendation.proposed_test.description}</p>
-          {recommendation.tool_integration_status !== 'integrated' &&
-            <p role="status">This test is not yet available to run.</p>}
-        </> : <p>No executable follow-up test is currently supported for this observation.</p>}</section>
-    </div>
-    {decisionError && <p role="alert">{decisionError}</p>}
-    <footer className="testing-review-footer">
-      {recommendation.kind === 'evidence_followup' ? <>
-        <button type="button" className={recommendation.review_outcome === 'Accepted' ? 'testing-review-accept' : undefined}
-          aria-pressed={recommendation.review_outcome === 'Accepted'}
-          disabled={!csrfToken || saving || uncertain} onClick={() => void decide('Accepted')}>Accept</button>
-        <button type="button"
-          className={recommendation.review_outcome === 'Rejected' ? 'testing-review-accept' : undefined}
-          aria-pressed={recommendation.review_outcome === 'Rejected'}
-          disabled={!csrfToken || saving || uncertain}
-          onClick={() => void decide('Rejected')}>Reject</button>
-      </> : <button type="button" disabled>Start Test</button>}
-    </footer>
-  </dialog>
 }
 
 function observationLabel(item: { type: string; data: Record<string, unknown> }) {
@@ -159,8 +74,8 @@ function TestingAssessment({ assessmentId, onExpired: notifyExpired, csrfToken =
   const [recommendations, setRecommendations] = useState<RecommendationData>()
   const [recommendationError, setRecommendationError] = useState('')
   const [recommendationRetry, setRecommendationRetry] = useState(0)
-  const [reviewedRecommendation, setReviewedRecommendation] = useState<string>()
-  const [startRecommendation, setStartRecommendation] = useState<string>()
+  const [reviewedRecommendation, setReviewedRecommendation] = useState<string[]>()
+  const [startRecommendation, setStartRecommendation] = useState<string[]>()
   const [recommendedOperations, setRecommendedOperations] = useState<Record<string, 'idle' | 'uncertain' | 'confirmed'>>({})
   const recommendationGeneration = useRef(0)
   const [completionOperation, setCompletionOperation] = useState<CompletionOperation>({ phase: 'idle' })
@@ -274,17 +189,29 @@ function TestingAssessment({ assessmentId, onExpired: notifyExpired, csrfToken =
               ? 'Services were discovered, but no supported follow-up recommendation matches the available evidence.'
               : 'No recommendations are available for this assessment yet. Suggested next steps will appear here when supported analysis is available. Host discovery alone does not identify services or web applications.'}</p>
           </div>}
-          {recommendations && recommendations.count > 0 && <div className="testing-recommendation-list">
-            {recommendations.recommendations.map(item => <article className="testing-recommendation-item" key={item.id}>
-              <div className="testing-recommendation-title"><h3>{item.title}</h3><span className="testing-recommendation-status">{item.decision === null && <img src={clock} alt="" />}{item.decision === 'Reviewed' ? item.review_outcome ?? 'Reviewed' : item.decision ?? 'Pending Review'}</span></div>
-              <SuggestionFields recommendation={item} />
-              <p className="testing-recommendation-reason">{item.reason}</p>
-
-              {item.kind === 'evidence_followup' && item.decision === 'Reviewed' && item.review_outcome === 'Accepted' ?
-                <button type="button" className="analyst-create testing-review-action" disabled={!!recommendationError} onClick={event => { event.currentTarget.focus(); setStartRecommendation(item.id) }}>Start Test</button> :
-                <button type="button" className="analyst-create testing-review-action" onClick={event => { event.currentTarget.focus(); setReviewedRecommendation(item.id) }}>Review Recommendation</button>}
-            </article>)}
-          </div>}
+          {recommendations && recommendations.count > 0 && <>
+            <div className="testing-recommendation-actions">
+              <button type="button" className="analyst-create" disabled={!!recommendationError}
+                onClick={event => { event.currentTarget.focus(); setReviewedRecommendation(recommendations.recommendations.map(r => r.id)) }}>
+                {recommendations.count === 1 ? 'Review Recommendation' : `Review Recommendations (${recommendations.count})`}</button>
+              {recommendations.recommendations.some(r => r.kind === 'evidence_followup' && r.decision === 'Reviewed' && r.review_outcome === 'Accepted') &&
+                <button type="button" className="analyst-create" disabled={!!recommendationError} onClick={event => {
+                  event.currentTarget.focus(); setStartRecommendation(recommendations.recommendations.filter(r => r.kind === 'evidence_followup' && r.decision === 'Reviewed' && r.review_outcome === 'Accepted').map(r => r.id))
+                }}>Start Accepted Tests</button>}
+            </div>
+            <div className="testing-recommendation-list">{groupRecommendations(recommendations.recommendations).map(group =>
+              <section className="testing-endpoint-group" key={JSON.stringify([group[0].target_id, group[0].service, group[0].port])}>
+                <div className="testing-option-heading"><h3><span>{group[0].target}</span> · {group[0].service ?? 'Service not identified'}{group[0].port !== null ? ` · TCP ${group[0].port}` : ''}</h3>
+                  <span className="testing-mode">{group.length} {group.length === 1 ? 'recommendation' : 'recommendations'}</span></div>
+                {group.map(item => <article className="testing-recommendation-item" key={item.id}>
+                  <div className="testing-recommendation-title"><h3>{item.title}</h3><span className="testing-mode">{testMode(item)}</span></div>
+                  <strong className="testing-tool-name">{item.suggested_tool ?? 'Not configured'}</strong>
+                  <p className="testing-recommendation-reason">{item.reason}</p>
+                  <span className="testing-recommendation-status">{recommendationStatus(item)}</span>
+                </article>)}
+              </section>)}
+            </div>
+          </>}
         </section>
       </> : <>
       <div className="testing-metrics">{[
@@ -343,12 +270,18 @@ function TestingAssessment({ assessmentId, onExpired: notifyExpired, csrfToken =
       </>}
       </>}
     </div>}
-    {reviewedRecommendation && recommendations?.recommendations.some(item => item.id === reviewedRecommendation) && <RecommendationReview assessmentId={assessmentId} onExpired={onExpired} csrfToken={csrfToken} onChanged={invalidateRecommendations}
-      recommendation={recommendations.recommendations.find(item => item.id === reviewedRecommendation)!}
+    {reviewedRecommendation && recommendations && <RecommendationSelection key={reviewedRecommendation.join(':')}
+      assessmentId={assessmentId} csrfToken={csrfToken} onExpired={onExpired} onChanged={invalidateRecommendations}
+      items={recommendations.recommendations.filter(item => reviewedRecommendation.includes(item.id))}
+      onAccepted={ids => { setReviewedRecommendation(undefined); setStartRecommendation(ids) }}
       onClose={() => setReviewedRecommendation(undefined)} />}
-    {startRecommendation && !recommendationError && recommendations?.recommendations.some(item => item.id === startRecommendation && item.decision === 'Reviewed' && item.review_outcome === 'Accepted') &&
-      <StartRecommendedTest operation={recommendedOperations[startRecommendation] ?? 'idle'} onOperationChange={phase => setRecommendedOperations(previous => ({ ...previous, [startRecommendation]: phase }))} assessmentId={assessmentId} csrfToken={csrfToken} onExpired={onExpired} onStarted={() => { setRetry(n => n + 1); invalidateRecommendations(); setActiveTab('activity') }} recommendation={recommendations.recommendations.find(item => item.id === startRecommendation)!}
-        onClose={() => setStartRecommendation(undefined)} />}
+    {startRecommendation && !recommendationError && recommendations && <StartSelectedTests key={startRecommendation.join(':')}
+      operations={recommendedOperations} onOperationChange={(id, phase) => setRecommendedOperations(previous => ({ ...previous, [id]: phase }))}
+      assessmentId={assessmentId} csrfToken={csrfToken} onExpired={onExpired}
+      items={recommendations.recommendations.filter(item => startRecommendation.includes(item.id))}
+      onChanged={() => { setRetry(n => n + 1); invalidateRecommendations() }}
+      onStarted={() => { setRetry(n => n + 1); invalidateRecommendations(); setActiveTab('activity') }}
+      onClose={() => setStartRecommendation(undefined)} />}
     {selected && <Details key={assessmentId + ':' + selected} assessmentId={assessmentId} executionId={selected} onExpired={onExpired}
       onClose={() => { setSelected(undefined); detailButton.current?.focus() }} />}
   </>

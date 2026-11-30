@@ -1,5 +1,5 @@
 import type { CompletionReview } from '../services/testingCompletion'
-import type { ExecutionDetails, ExecutionStatus, TestingData } from '../services/testing'
+import type { ExecutionDetails, ExecutionStatus, TestingData, RecommendationData } from '../services/testing'
 
 // Synthetic API fixtures only; never imported by the application.
 export const assessmentId = 'synthetic-assessment'
@@ -84,4 +84,21 @@ export function dnsRecommendationData(outcome: 'Accepted' | 'Rejected' | null = 
     proposed_test: { id: 'dns-service-identification', version: 1, name: 'DNS Service Identification', tool: 'Nmap',
       description: 'Request DNS metadata over TCP 53 with dns-nsid.', profile_id: 'nmap-dns-identification',
       definition_digest: 'b'.repeat(64) } }] }
+}
+
+/** Synthetic multi-tool evidence for selection tests; never scanner results. */
+export function multiRecommendationData(count = 2): RecommendationData {
+  const nikto = intelligentRecommendationData().recommendations[0]
+  const zap = { ...nikto, id: 'b'.repeat(64), context_digest: 'b'.repeat(64),
+    title: 'HTTP Response Passive Assessment', suggested_test: 'HTTP Response Passive Assessment', suggested_tool: 'OWASP ZAP',
+    reason: 'HTTP service observed. Analyze one root response without crawling or redirects.',
+    explanation: ['HTTP service observed. Analyze one root response without crawling or redirects.'],
+    proposed_test: { ...nikto.proposed_test!, id: 'http-response-passive-assessment', name: 'HTTP Response Passive Assessment',
+      tool: 'OWASP ZAP', profile_id: 'zap-http-passive', description: 'Analyze one root HTTP response. No crawling, redirects or active attacks.' } }
+  const dns = { ...dnsRecommendationData().recommendations[0], id: 'c'.repeat(64), context_digest: 'c'.repeat(64) }
+  const recommendations = [nikto, zap, dns].slice(0, count).map(r => ({ ...r,
+    tool_integration_status: 'integrated' as const, execution_status: 'requires_start_review' as const,
+    execution_unavailability_reason: 'explicit_start_required' }))
+  return { assessment_id: assessmentId, count: recommendations.length, recommendations, execution_authorized: false,
+    decision_counts: { total: recommendations.length, pending_review: recommendations.length, reviewed: 0, deferred: 0, pending_completion: recommendations.length } }
 }

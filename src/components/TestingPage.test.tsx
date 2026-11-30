@@ -255,10 +255,10 @@ it('renders only API-provided T-04B recommendations and provenance without start
   const drawer = screen.getByRole('dialog', { name: 'Review Recommendation' })
   expect(within(drawer).queryByText('observation-1')).not.toBeInTheDocument()
   expect(within(drawer).queryByText('evidence-1')).not.toBeInTheDocument()
-  for (const heading of ['Recommendation Information', 'Why is this recommended?', 'Source Test', 'Proposed Test']) {
+  for (const heading of ['Recommendation Information', 'Why is this recommended?', 'Source Test', 'Proposed Tests']) {
     expect(within(drawer).getByRole('heading', { name: heading })).toBeVisible()
   }
-  expect(within(drawer).getByRole('button', { name: 'Start Test' })).toBeDisabled()
+  expect(within(drawer).getByRole('button', { name: 'Accept' })).toBeDisabled()
   expect(within(drawer).queryByRole('button', { name: 'Choose Alternative' })).not.toBeInTheDocument()
   fireEvent.click(within(drawer).getByRole('button', { name: 'Close recommendation review' }))
   expect(screen.queryByRole('dialog', { name: 'Review Recommendation' })).not.toBeInTheDocument()
@@ -313,7 +313,7 @@ it('shows verified source metadata without exposing identifiers or unsupported a
   expect(within(drawer).getAllByText('Not identified')).toHaveLength(2)
   expect(screen.queryByText('synthetic-observation')).not.toBeInTheDocument()
   expect(screen.queryByText('synthetic-evidence')).not.toBeInTheDocument()
-  expect(within(drawer).getByRole('button', { name: 'Start Test' })).toBeDisabled()
+  expect(within(drawer).getByRole('button', { name: 'Accept' })).toBeDisabled()
   expect(within(drawer).queryByRole('button', { name: 'Choose Alternative' })).not.toBeInTheDocument()
   expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/eligibility'))).toBe(false)
   expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/authorization-review'))).toBe(false)
@@ -332,7 +332,7 @@ it('does not expose unsupported alternative selection', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Review Recommendation' }))
   expect(screen.queryByRole('button', { name: 'Choose Alternative' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Confirm Alternative' })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Start Test' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Accept' })).toBeDisabled()
 })
 
 it.each([401, 403, 404])('does not convert recommendation access failure %s into an empty list', async status => {
@@ -429,7 +429,7 @@ it.each([null, 'Reviewed', 'Deferred'] as const)('renders persisted decision %s 
   fireEvent.click(screen.getByRole('button', { name: 'Review Recommendation' }))
   const dialog = screen.getByRole('dialog', { name: 'Review Recommendation' })
   expect(within(dialog).getByText(decision ?? 'Pending Review')).toBeVisible()
-  expect(within(dialog).getByRole('button', { name: 'Start Test' })).toBeDisabled()
+  expect(within(dialog).getByRole('button', { name: 'Accept' })).toBeDisabled()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close recommendation review' }))
   expect(fetcher.mock.calls.every(call => call.length === 1 || !(call[1] as RequestInit)?.method)).toBe(true)
   first.unmount()
@@ -567,7 +567,7 @@ it('polls persisted decision changes without granting execution rights', async (
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   expect(screen.getByText('Reviewed')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Review Recommendation' }))
-  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Start Test' })).toBeDisabled()
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Accept' })).toBeDisabled()
 })
 
 
@@ -663,12 +663,13 @@ it.each(['Accepted', 'Rejected'] as const)('records %s only after server confirm
   fireEvent.click(screen.getByRole('tab',{name:/Recommendations/}))
   fireEvent.click(await screen.findByRole('button',{name:'Review Recommendation'}))
   const dialog=screen.getByRole('dialog')
-  expect(within(dialog).getByText('Examines the web server for security misconfigurations, outdated software, and potentially exposed files and resources.')).toBeVisible()
+  expect(within(dialog).getByText('Assess an evidenced HTTP server.')).toBeVisible()
   expect(within(dialog).getByText('This test is not yet available to run.')).toBeVisible()
   expect(within(dialog).getAllByText(/192.0.2.1/).length).toBeGreaterThan(0)
   expect(fetcher.mock.calls.every(([,options])=>!options?.method)).toBe(true)
   fireEvent.click(within(dialog).getByRole('button',{name:outcome==='Accepted'?'Accept':'Reject'}))
-  expect(await screen.findByText(outcome)).toBeVisible()
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Review Recommendation' })).not.toBeInTheDocument())
+  expect(screen.getAllByText(outcome).length).toBeGreaterThan(0)
   expect(fetcher.mock.calls.filter(([,options])=>options?.method==='POST')).toHaveLength(1)
   expect(fetcher.mock.calls.some(([url])=>/\/start$|\/execute$/.test(String(url)))).toBe(false)
 })
