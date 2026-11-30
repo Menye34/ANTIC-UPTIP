@@ -224,7 +224,7 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
           : running ? 'Active or queued execution requests remain. Review their status before completing testing.'
           : 'Review the items requiring attention before completing the testing phase.'}</p>
       </div></section>}
-    {review && <section ref={reviewPanel} tabIndex={-1} className="analyst-card testing-completion-review" aria-label="Testing Completion Review">
+    {review && <section ref={reviewPanel} tabIndex={-1} data-confirming={Boolean(confirmation)} data-completed={completed} className="analyst-card testing-completion-review" aria-label="Testing Completion Review">
       <h2>{completed ? 'Testing Completed' : 'Testing Completion Review'}</h2>
       {completed ? <p>Testing was completed on {new Date(review.completion!.completed_at).toLocaleString()}.</p>
         : <p>Review these items before you end the testing phase.</p>}
@@ -233,7 +233,7 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
         <div className="testing-completion-check">
           <div><h3>{completed ? 'Tests' : 'Running or failed tests'}</h3><p>{running ? `${running} active or queued test activities remain.`
             : failed ? `${failed} unsuccessful or interrupted tests require attention.`
-            : s!.total === 0 ? 'No tests have been scheduled.' : `${s!.counts.Completed} tests completed.`}</p>
+            : s!.total === 0 ? 'No tests have been scheduled.' : completed ? `${s!.counts.Completed} tests completed.` : `All ${s!.counts.Completed} tests have finished.`}</p>
             {Boolean(s!.recovery_required_requests) && <p>{s!.recovery_required_requests} execution request(s) require recovery verification.</p>}</div>
           <span className="testing-completion-status" data-state={running || failed || !s!.total ? 'attention' : 'clear'}>{running || failed || !s!.total ? 'Needs attention' : 'Clear'}</span>
           {!completed && (running > 0 || failed > 0 || !s!.total) && <button type="button" className="analyst-link" onClick={onContinue}>View Tests</button>}
@@ -247,12 +247,12 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
         </div>
         <div className="testing-completion-check">
           <div><h3>Results processing</h3>
-            <p>{processing ? 'Some test results require processing or verification.' : 'All available test results have been processed.'}</p>
+            <p>{processing ? 'Some test results require processing or verification.' : ready || completed ? 'All available test results have been processed.' : 'Available test results have been processed.'}</p>
           </div>
           <span className="testing-completion-status" data-state={processing ? 'attention' : 'clear'}>{processing ? 'Needs attention' : 'Clear'}</span>
         </div>
         <div className="testing-completion-check">
-          <div><h3>Processing errors</h3><p>{processing ? `${processing} processing issue(s) or incomplete processing records require attention.` : 'No outstanding processing issues were reported.'}</p></div>
+          <div><h3>Processing errors</h3><p>{processing ? `${processing} processing issue(s) or incomplete processing records require attention.` : 'No processing errors were reported.'}</p></div>
           <span className="testing-completion-status" data-state={processing ? 'attention' : 'clear'}>{processing ? 'Needs attention' : 'Clear'}</span>
         </div>
       </div>
@@ -289,7 +289,7 @@ function CompletionContent({ assessmentId, csrfToken, operation, onOperationChan
       <p>This ends the testing phase for {confirmation?.assessment_name}. No new tests will start, and the assessment moves to Finding Review.</p>
       <ul><li>{confirmation?.summary.counts.Completed ?? '—'} tests completed</li>
         <li>{confirmation?.summary.decision_counts.pending_completion ?? '—'} recommendations waiting for a decision</li>
-        <li>{'Findings will be reviewed in the next stage'}</li></ul>
+        <li>Findings will be reviewed in the next stage</li></ul>
       <div className="testing-completion-actions">
         <button type="button" disabled={submitting} onClick={cancelConfirmation}>Cancel</button>
         <button type="button" className="analyst-create" disabled={submitting || !canBegin || !confirmation}
