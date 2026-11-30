@@ -1,5 +1,6 @@
 """Advisory service assessment reasoning; never dispatches tools."""
 import json
+from collections import Counter
 from dataclasses import dataclass
 
 from .recommendation_knowledge import knowledge_context
@@ -50,7 +51,30 @@ def parse_objective(answer, service):
                              rationale, "local_ai")
 
 
-async def reason_service(service, *, settings=None):
+def assessment_summary(context, service):
+    """Bounded, non-executable summary of related assessment history."""
+    related = [item for item in context.services
+               if item.target_id == service.target_id]
+    tests = [item for item in context.tests
+             if item.target_id == service.target_id]
+    observations = [item for item in context.observations
+                    if item.target_id == service.target_id]
+    return {
+        "related_service_count": len(related),
+        "related_services": [
+            {"label": item.service[:80], "version_known": bool(item.version)}
+            for item in related[:12]
+        ],
+        "related_services_truncated": len(related) > 12,
+        "test_status_counts": dict(Counter(item.status for item in tests)),
+        "observation_origin_counts": dict(Counter(item.origin for item in observations)),
+        "assessment_review_counts": dict(Counter(item.outcome for item in context.reviews)),
+        "assessment_decision_counts": dict(Counter(value for _, value in context.decisions)),
+        "history_note": "Execution status and review counts do not prove objective coverage.",
+    }
+
+
+async def reason_service(service, *, settings=None, context=None):
     """Return an unapproved objective bound to the supplied observation.
 
     Free-text rationale is untrusted and must not be used as executable input.
@@ -61,6 +85,7 @@ async def reason_service(service, *, settings=None):
         "transport": service.transport,
         "port": service.port,
         "knowledge": knowledge_context(service),
+        "assessment_summary": assessment_summary(context, service) if context is not None else None,
     }, ensure_ascii=True)
     try:
         result = await generate(system=SYSTEM, prompt=prompt, settings=settings)
