@@ -41,3 +41,20 @@ def validate_objective(context, objective, *, inventory=None):
         return ValidationResult(False, "evidence_mismatch")
     coverage = describe_coverage(objective, service, inventory=inventory)
     return ValidationResult(True, "advisory_provenance_valid", coverage)
+
+
+def validate_current_objective(original_context, current_context, objective,
+                               *, inventory=None):
+    """Compare server-loaded snapshots before accepting advisory reasoning.
+
+    The caller must reload current_context from the authorized database
+    after inference, and use the existing transactional execution checks
+    for any later action. Neither snapshot may originate from client input.
+    """
+    if original_context.assessment_id != current_context.assessment_id:
+        return ValidationResult(False, "assessment_mismatch")
+    if original_context.scope_revision != current_context.scope_revision:
+        return ValidationResult(False, "scope_revision_changed")
+    if original_context != current_context:
+        return ValidationResult(False, "assessment_context_changed")
+    return validate_objective(current_context, objective, inventory=inventory)
