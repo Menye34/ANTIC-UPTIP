@@ -83,11 +83,31 @@ class ObservationReference:
 
 
 @dataclass(frozen=True)
+class TestHistory:
+    execution_id: str
+    target_id: str
+    profile_id: str
+    status: str
+    recommendation_id: str | None = None
+    scope_revision: int | None = None
+
+
+@dataclass(frozen=True)
+class ReviewHistory:
+    recommendation_id: str
+    outcome: str
+    revision: int
+
+
+@dataclass(frozen=True)
 class AssessmentContext:
     assessment_id: str
     scope_revision: int
     services: tuple[ServiceFact, ...]
     observations: tuple[ObservationReference, ...]
+    tests: tuple[TestHistory, ...] = ()
+    reviews: tuple[ReviewHistory, ...] = ()
+    decisions: tuple[tuple[str, str], ...] = ()
 
 
 def build_context(*, assessment_id, scope_revision, authorized_target_ids,
