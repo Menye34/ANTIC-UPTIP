@@ -43,3 +43,53 @@ def match_objective(objective, service, *, inventory=None):
         objective.observation_id, objective.objective,
         tuple(entry for entry in entries if compatible(objective, service, entry)),
     )
+
+
+@dataclass(frozen=True)
+class ObjectiveCoverage:
+    observation_id: str
+    target_id: str
+    evidence_id: str
+    objective: str
+    rationale: str
+    origin: str
+    status: str
+    reason: str
+    candidates: tuple[CapabilityEntry, ...]
+
+
+def describe_coverage(objective, service, *, inventory=None):
+    """Describe potential coverage, never claim that testing is complete."""
+    match = match_objective(objective, service, inventory=inventory)
+    if not match.candidates:
+        status = "coverage_gap"
+        reason = "no_matching_capability"
+    elif not any(entry.registration_status == "registered"
+                 for entry in match.candidates):
+        status = "coverage_gap"
+        reason = "matching_capability_not_registered"
+    else:
+        status = "pending_validation"
+        reason = "registered_candidate_requires_validation"
+    return ObjectiveCoverage(
+        service.observation_id, service.target_id, service.evidence_id,
+        objective.objective, objective.rationale, objective.origin,
+        status, reason, match.candidates,
+    )
+
+
+def describe_assessment_coverage(context, objectives, *, inventory=None):
+    """Preserve each objective and reject ambiguous or missing provenance."""
+    entries = capability_inventory() if inventory is None else tuple(inventory)
+    services = {}
+    for service in context.services:
+        if service.observation_id in services:
+            raise ValueError("ambiguous_service_observation")
+        services[service.observation_id] = service
+    results = []
+    for objective in objectives:
+        service = services.get(objective.observation_id)
+        if service is None:
+            raise ValueError("objective_observation_missing")
+        results.append(describe_coverage(objective, service, inventory=entries))
+    return tuple(results)
