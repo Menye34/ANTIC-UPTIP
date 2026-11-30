@@ -382,3 +382,28 @@
 .findings-edit-actions { display: flex; justify-content: flex-end; gap: 12px; }
 .findings-edit-actions .analyst-create { min-height: 40px; }
 .findings-edit-actions .analyst-create:disabled { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; cursor: not-allowed; }
+
+/* AI-01–AI-05 shared Figma drawer */
+.findings-assistant { width: min(490px,100vw); box-shadow: none; }
+.findings-assistant-note { border: 1px solid #bfdbfe; }
+.findings-quick-actions { display: grid; gap: 10px; }
+.findings-quick-actions h3 { font-size: 14px; font-weight: 600; margin: 0; }
+.findings-question { min-height: 48px; padding: 12px 14px; border-radius: 8px; font-size: 14px; }
+.findings-assistant-query { font-size: 14px; }
+.findings-assistant-response { padding: 16px; gap: 14px; font-size: 14px; }
+.findings-ai-working strong { font-size: 14px; font-weight: 500; color: #1e293b; }
+.findings-ai-skeleton { display: grid; gap: 14px; }
+.findings-ai-skeleton span { height: 12px; background: #e2e8f0; border-radius: 6px; width: 100%; }
+.findings-ai-skeleton span:nth-child(2) { width: 92%; }
+.findings-ai-skeleton span:nth-child(3) { width: 70%; }
+.findings-assistant-response .findings-ai-advice-label { justify-self: start; background: #dbeafe; color: #1d4ed8; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 500; }
+.findings-ai-evidence { background: #f1f5f9; padding: 10px 12px; }
+.findings-ai-evidence h3 { font-size: 12px; font-weight: 400; color: #64748b; }
+.findings-ai-evidence summary { color: #2563eb; }
+.findings-ask { gap: 10px; }
+.findings-ask input { border-color: #94a3b8; border-radius: 6px; padding: 0 12px; font-size: 14px; }
+.findings-ask button { border-radius: 6px; padding: 0 16px; font-weight: 600; font-size: 14px; }
+.findings-assistant-body form label:empty { display: none; }
+.findings-assistant-body form label:empty + .findings-ask { margin-top: 0; }
+.findings-earlier { border-top: 0; padding-top: 0; gap: 6px; }
+.findings-ai-warning { background: #fef3c7; border-color: #fcd34d; padding: 12px 14px; }
