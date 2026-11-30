@@ -62,6 +62,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
     expiryHandler.current = onExpired
   }, [onExpired])
   const [manualOpen, setManualOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -423,7 +424,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
 
   const displayedAnswer = savedAnswer ??
     (aiResponse?.status === 'answered' ? aiResponse : undefined)
-  const goBack = () => { closeAssistant(); onBack?.() }
+  const goBack = () => { setEditOpen(false); closeAssistant(); onBack?.() }
 
   if (error) return <section className="analyst-card" role="alert"><p>{error}</p>
     <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></section>
@@ -434,7 +435,7 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
     <button type="button" className="findings-text-button" onClick={goBack}>← Back to Findings</button>
     {detailLoading ? <p role="status">Loading finding details…</p> : detailError ? <section className="analyst-card" role="alert"><p>{detailError}</p><button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></section> : !selected ? <section className="analyst-card" role="alert">
       <h1>Finding unavailable</h1><p>This finding could not be verified for the assessment.</p></section> : <>
-      <header className="findings-detail-heading"><h1>{selected.title}</h1><span className={`findings-severity ${selected.severity.toLowerCase()}`}>{selected.severity}</span></header>
+      <header className="findings-detail-heading"><h1>{selected.title}</h1><span className={`findings-severity ${selected.severity.toLowerCase()}`}>{selected.severity}</span>{inReview && <button type="button" className="findings-edit-secondary" onClick={() => setEditOpen(true)}>Edit Finding</button>}</header>
       <section className="analyst-card"><h2>Finding Information</h2><dl className="findings-fields three">
         <div><dt>Severity</dt><dd>{selected.severity}</dd></div><div><dt>Sources</dt><dd>{(selected.sources ?? [selected.source]).join(", ")}</dd></div>
         <div><dt>Review Status</dt><dd>{selected.reviewStatus ?? "Not available"}</dd></div></dl>
@@ -454,8 +455,9 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
           {selected.originalToolOutput ? <pre>{selected.originalToolOutput}</pre> : <p>Original tool output is not attached to this finding.</p>}
         </details></details></section>
       <section className="analyst-card"><h2>Remediation</h2><p>{selected.remediation}</p></section>
-      <section className="analyst-card findings-notes"><header><h2>Analyst Notes</h2><button type="button" className="findings-text-button" disabled title="Saving notes requires backend integration">Add Note</button></header><p>Analyst notes are not available from the current API.</p></section>
+      <section className="analyst-card findings-notes"><header><h2>Analyst Notes</h2><button type="button" className="findings-text-button" disabled={!inReview} onClick={() => setEditOpen(true)}>Add Note</button></header><p>Analyst notes are not available from the current API.</p></section>
       <section className="analyst-card"><h2>AI Assistance</h2><button type="button" className="analyst-create" onClick={() => setAssistantOpen(true)}>Ask AI About This Finding</button></section>
+      {editOpen && <EditFindingPanel key={selected.id} finding={selected} onClose={() => setEditOpen(false)} />}
       {assistantOpen && <div className="findings-overlay" onClick={closeAssistant}>
         <aside ref={assistantPanelRef} tabIndex={-1} className="findings-assistant" role="dialog" aria-modal="true" aria-label="AI Assistant" onClick={event => event.stopPropagation()}>
           <header><h2>AI Assistant</h2><button type="button" aria-label="Close AI Assistant" onClick={closeAssistant}>×</button></header>
@@ -728,4 +730,47 @@ export default function FindingsPage({ assessmentId, csrfToken = '', onExpired, 
       <h2>Add Manual Finding</h2><p>Manual finding creation is not connected to the backend yet. No finding will be saved or added to the consolidated list.</p>
       <button type="button" onClick={() => setManualOpen(false)}>Close</button></section></div>}
   </div>
+}
+
+function EditFindingPanel({ finding, onClose }: { finding: ConsolidatedFinding; onClose: () => void }) {
+  const [severity, setSeverity] = useState<string>(finding.severity)
+  const [reason, setReason] = useState('')
+  const [impact, setImpact] = useState(finding.impact)
+  const [remediation, setRemediation] = useState(finding.remediation)
+  const [notes, setNotes] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const [blocked, setBlocked] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const changedSeverity = severity !== finding.severity
+  const dirty = changedSeverity || impact !== finding.impact || remediation !== finding.remediation || notes !== ''
+  const reasonError = submitted && changedSeverity && !reason.trim()
+  const remediationError = submitted && !remediation.trim()
+  function cancel() {
+    if (!dirty || window.confirm('Discard unsaved changes?')) onClose()
+  }
+  useEffect(() => {
+    const node = dialog.current
+    node?.showModal()
+    return () => { node?.close() }
+  }, [])
+  return <dialog ref={dialog} className="findings-edit-panel" aria-labelledby="finding-edit-title" onCancel={event => { event.preventDefault(); cancel() }}>
+    <header><h2 id="finding-edit-title">Edit Finding</h2><button type="button" aria-label="Close Edit Finding" onClick={cancel}>×</button></header>
+    <form className="findings-edit-body" noValidate onSubmit={event => {
+      event.preventDefault()
+      setSubmitted(true)
+      setBlocked(!(changedSeverity && !reason.trim()) && Boolean(remediation.trim()))
+    }}>
+      <div className="findings-edit-notice"><strong>Finding severity is editable.</strong><p>Original scanner results are preserved. Severity changes require justification and are recorded in the Audit Log.</p></div>
+      <div className="findings-edit-severity">
+        <p>Original scanner severity: Not available</p>
+        <label>Severity<select value={severity} onChange={event => { setSeverity(event.target.value); setBlocked(false) }}>{displayLevels.map(level => <option key={level}>{level}</option>)}</select></label>
+        {changedSeverity && <label>Reason for Severity Change *<input value={reason} required aria-invalid={reasonError} onChange={event => { setReason(event.target.value); setBlocked(false) }} placeholder="Explain why the severity has been changed." />{reasonError && <span role="alert">A reason is required when changing severity.</span>}</label>}
+      </div>
+      <label>Potential Impact<textarea value={impact} onChange={event => { setImpact(event.target.value); setBlocked(false) }} /></label>
+      <label>Remediation<textarea value={remediation} required aria-invalid={remediationError} onChange={event => { setRemediation(event.target.value); setBlocked(false) }} placeholder="Describe how to fix this finding…" />{remediationError && <span role="alert">Remediation cannot be empty.</span>}</label>
+      <label>Analyst Notes<textarea value={notes} onChange={event => { setNotes(event.target.value); setBlocked(false) }} placeholder="Add your own observations about this finding…" /></label>
+      {blocked && <p role="alert" className="findings-edit-unavailable">Changes have not been saved. Finding updates require backend integration.</p>}
+      <div className="findings-edit-actions"><button type="button" className="findings-edit-secondary" onClick={cancel}>Cancel</button><button type="submit" className="analyst-create" disabled={!dirty}>Save Changes</button></div>
+    </form>
+  </dialog>
 }
