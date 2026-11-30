@@ -62,3 +62,32 @@ def test_latest_open_evidence_per_endpoint():
 ])
 def test_no_service_name_allowlist(label, expected):
     assert service_fact(observation(service=label)).service == expected
+
+
+def test_context_combines_verified_sources_and_excludes_other_assessments():
+    from app.recommendation_context import build_context
+
+    baseline = observation()
+    baseline.assessment_id = "assessment-1"
+    recommended = observation(port=902, service="vmware-auth")
+    recommended.id = "obs-2"
+    recommended.assessment_id = "assessment-1"
+    foreign = observation(port=139)
+    foreign.assessment_id = "assessment-2"
+    outside = observation(port=912)
+    outside.assessment_id = "assessment-1"
+    outside.target_id = "target-2"
+    partial = observation(port=80)
+    partial.assessment_id = "assessment-1"
+    partial.is_partial = True
+    context = build_context(
+        assessment_id="assessment-1", scope_revision=3,
+        authorized_target_ids=["target-1"],
+        baseline_observations=[baseline, foreign, outside, partial],
+        recommended_observations=[recommended],
+    )
+    assert context.scope_revision == 3
+    assert {item.port for item in context.services} == {135, 902}
+    assert {(item.observation_id, item.origin) for item in context.observations} == {
+        ("obs-1", "baseline"), ("obs-2", "recommended"),
+    }
