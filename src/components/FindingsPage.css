@@ -359,3 +359,26 @@
 .findings-notes > p { color: #64748b; }
 .findings-notes button:disabled { color: #64748b; cursor: not-allowed; }
 .findings-detail .analyst-create { min-height: 40px; border-radius: 6px; font-size: 14px; }
+
+/* F-03–F-06 Edit Finding */
+.findings-detail-heading h1 { flex: 1; }
+.findings-edit-secondary { background: #eff6ff; border: 1px solid #eff6ff; border-radius: 6px; color: #2563eb; font: inherit; font-size: 14px; font-weight: 600; min-height: 40px; padding: 0 16px; cursor: pointer; }
+.findings-edit-panel { box-sizing: border-box; position: fixed; inset: 64px 0 0 auto; margin: 0; width: min(490px,100vw); max-width: 100vw; height: calc(100dvh - 64px); max-height: none; padding: 0; border: 1px solid #e2e8f0; background: white; color: #1e293b; overflow: auto; }
+.findings-edit-panel::backdrop { background: rgba(30,41,59,.35); clip-path: inset(64px 0 0); }
+.findings-edit-panel > header { box-sizing: border-box; position: sticky; top: 0; background: white; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; height: 72px; border-bottom: 1px solid #e2e8f0; z-index: 1; }
+.findings-edit-panel h2 { font-size: 20px; font-weight: 500; margin: 0; }
+.findings-edit-panel > header button { width: 32px; height: 32px; border: 0; background: transparent; color: #475569; font-size: 22px; cursor: pointer; }
+.findings-edit-body { padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+.findings-edit-notice { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+.findings-edit-notice strong { color: #1d4ed8; font-weight: 600; }
+.findings-edit-notice p { margin: 4px 0 0; color: #475569; }
+.findings-edit-severity { display: grid; gap: 8px; font-size: 14px; }
+.findings-edit-severity p { margin: 0; }
+.findings-edit-body label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; }
+.findings-edit-body input, .findings-edit-body select, .findings-edit-body textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; font-weight: 400; background: white; color: #1e293b; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; }
+.findings-edit-body textarea { min-height: 96px; resize: vertical; border-color: #94a3b8; border-radius: 8px; }
+.findings-edit-body [aria-invalid="true"] { border-color: #dc2626; }
+.findings-edit-body label [role="alert"], .findings-edit-unavailable { color: #dc2626; font-size: 13px; font-weight: 400; margin: 0; }
+.findings-edit-actions { display: flex; justify-content: flex-end; gap: 12px; }
+.findings-edit-actions .analyst-create { min-height: 40px; }
+.findings-edit-actions .analyst-create:disabled { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; cursor: not-allowed; }
