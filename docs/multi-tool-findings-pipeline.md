@@ -103,3 +103,26 @@ unchanged and is not rerun by these database tests.
 - Live browser visual verification was unavailable because this environment's
   Chromium launcher has no installed browser binary. Component tests verify the
   Figma-derived states and interactions; no pixel-perfect browser claim is made.
+
+## Qualification/report correction (v2)
+
+A scanner test ID or CVE reference alone no longer promotes a Nikto observation
+into a finding. CGI directory existence, server banners, and header guidance stay
+available as observations. Reviewed missing-header and actual directory-listing
+rules remain eligible. Missing HSTS on an HTTP endpoint is not promoted by a
+fallback rule. Supporting facts are preserved, not deleted or assigned Low.
+
+Scanner HTML descriptions/solutions become inert readable text. Reports include
+per-source reported severity/confidence and classification-review information.
+The six-row PDF chart now allocates height dynamically; heading spacers retain
+keep-with-next behavior. HTML print styles keep the chart together.
+
+No new database migration is required beyond 0037. New assessments use the v2
+candidate rules. Existing completed findings/receipts are historical and are not
+automatically removed. Generate a new report to see presentation corrections;
+previously generated artifacts remain unchanged. Validate on a new authorized
+assessment rather than deleting old findings or rewriting completion receipts.
+
+Regression verification: 137 backend tests and 65 focused frontend tests passed.
+All six severity categories (including High and Critical) render through HTML,
+PDF and DOCX. A synthetic six-severity PDF was rendered and its chart inspected.

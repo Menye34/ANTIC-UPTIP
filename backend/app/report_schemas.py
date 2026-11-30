@@ -123,6 +123,9 @@ class ReportFinding(ReportSchema):
     detected_issue: str
     remediation: str
     created_at: AwareDatetime
+    classifications: tuple[dict, ...] = ()
+    severity_reason: str = ""
+    review_status: str = "Needs Review"
     evidence: tuple[ReportEvidence, ...]
 
 

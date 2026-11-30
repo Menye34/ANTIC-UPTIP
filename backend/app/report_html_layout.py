@@ -286,7 +286,7 @@ p { margin: 0 0 8pt; white-space: pre-wrap; }
     color: var(--navy);
     font-size: 24pt;
 }
-.severity-chart { margin: 12pt 0; }
+.severity-chart { margin: 12pt 0; break-inside: avoid; }
 .severity-row {
     display: grid;
     grid-template-columns: 75pt minmax(0, 1fr) 40pt;
@@ -368,7 +368,8 @@ tbody tr:nth-child(even) { background: var(--light); }
     .report { margin: 0; padding: 0; max-width: none; }
     .cover { min-height: auto; break-after: page; }
     .contents { break-after: page; }
-    h2, h3, h4, h5, h6 { break-after: avoid; }
+    h2, h3, h4, h5, h6 { break-after: avoid; page-break-after: avoid; }
+    h2 + p, h3 + p, h4 + p, h5 + p, h6 + p { break-before: avoid; }
     thead { display: table-header-group; }
     .statistic, .severity-row { break-inside: avoid; }
     * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

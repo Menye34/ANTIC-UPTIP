@@ -567,8 +567,6 @@ def build_severity_chart(statistics):
         "High": colors.HexColor("#DC2626"),
         "Medium": colors.HexColor("#D97706"),
         "Low": colors.HexColor("#2563EB"),
-    "Informational": colors.HexColor("#64748B"),
-    "Unclassified": colors.HexColor("#475569"),
         "Informational": colors.HexColor("#475569"),
         "Unclassified": colors.HexColor("#64748B"),
     }
@@ -598,7 +596,7 @@ def build_severity_chart(statistics):
         seen.add(label)
 
     width = PAGE_WIDTH - 2 * MARGIN - 12
-    height = 150
+    height = 38 + len(severity_order) * 28
 
     drawing = Drawing(width, height)
 
@@ -1032,7 +1030,9 @@ def build_report_section(
             )
         )
 
-    story.append(Spacer(1, 8))
+    heading_gap = Spacer(1, 8)
+    heading_gap.keepWithNext = True
+    story.append(heading_gap)
 
     story.extend(
         build_report_paragraphs(

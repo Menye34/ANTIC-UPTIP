@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 import re
+from .scanner_text import readable
 from .nikto_profile import validate_plan as validate_nikto_plan
 from .zap_profile import validate_plan as validate_zap_plan
 from .nikto_findings import classify as legacy_nikto, HEADER_RULES
 
 SEVERITIES = ('Critical', 'High', 'Medium', 'Low', 'Informational', 'Unclassified')
-VERSION = 'multi-findings-v1'
+VERSION = 'multi-findings-v2'
 
 
 def digest(value):
@@ -44,9 +45,6 @@ def nikto(data):
         return None
     if re.search(r'\bdirectory (?:indexing|browsing|listing)\b.*\b(?:enabled|found|possible|appears)\b', message, re.I):
         issue, title = 'directory-listing', 'Directory Listing Enabled'
-    elif data.get('test_id') or any(str(v).upper().startswith('CVE-') for v in (data.get('references') if isinstance(data.get('references'), list) else [])):
-        issue = 'nikto-observation:' + digest([data.get('test_id'), message])
-        title = 'HTTP Server Observation Requires Review'
     else:
         return None
     return {'issue_key': issue, 'title': title, 'severity': 'Unclassified', 'reported_severity': None,
@@ -84,9 +82,9 @@ def zap(data):
         issue = 'zap-plugin:' + plugin + ':' + digest([title, data.get('evidence', '')])
     return {'issue_key': issue, 'title': title[:240], 'severity': risk, 'reported_severity': risk,
             'confidence': confidence, 'security_control': header if header and missing else 'ZAP plugin ' + plugin,
-            'description': data.get('description') or 'ZAP reported a passive HTTP response alert.',
+            'description': readable(data.get('description')) or 'ZAP reported a passive HTTP response alert.',
             'impact': 'Potential impact requires validation in the assessment context.',
-            'remediation': data.get('solution') or 'Review the reported condition and validate remediation.',
+            'remediation': readable(data.get('solution')) or 'Review the reported condition and validate remediation.',
             'observed_condition': data.get('evidence') or title, 'detected_issue': title}
 
 

@@ -268,3 +268,26 @@ def test_snapshot_is_frozen(snapshot_data):
 
     with pytest.raises(ValidationError):
         snapshot.generated_by = "another_analyst"
+
+
+@pytest.mark.parametrize('severity', ['Critical', 'High', 'Medium', 'Low', 'Informational', 'Unclassified'])
+def test_all_severities_and_source_reports_survive_every_report_format(snapshot_data, severity):
+    from app.report_renderers import render_report
+    finding = make_finding(severity, snapshot_data['generated_at'])
+    finding['description'] = 'Scanner description rendered as text.'
+    finding['classifications'] = [
+        {'source': 'Nikto', 'reported_severity': None, 'confidence': None},
+        {'source': 'OWASP ZAP', 'reported_severity': severity, 'confidence': 3},
+    ]
+    finding['severity_reason'] = 'Scanner-reported severity retained.'
+    finding['review_status'] = 'Needs Review'
+    snapshot_data['findings'] = [finding]
+    snapshot = ReportSnapshot.model_validate(snapshot_data)
+    for format in ('HTML', 'PDF', 'DOCX'):
+        report = render_report(snapshot, 'comprehensive', format)
+        assert report.content
+        if format == 'HTML':
+            html = report.content.decode()
+            assert 'Source Classifications' in html
+            assert 'Not provided' in html
+            assert severity in html

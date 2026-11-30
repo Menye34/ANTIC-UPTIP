@@ -104,3 +104,39 @@ def test_forged_plan_and_foreign_url_do_not_produce_candidates():
     assert convert(obs, job, processing) is None
     for url in ('http://192.0.2.2/', 'http://192.0.2.1:81/', 'http://192.0.2.1/admin', 'http://user@192.0.2.1/'):
         assert convert(*candidate('OWASP ZAP', url=url)) is None
+
+
+@pytest.mark.parametrize('message', [
+    'CGI Directory found. See: https://nvd.nist.gov/vuln/detail/CVE-2004-1607',
+    'Suggested security header missing: strict-transport-security.',
+    'X-Frame-Options header is deprecated and was replaced with Content-Security-Policy.',
+    'Server: SimpleHTTP/0.6 Python/3.13.14',
+])
+def test_test_id_or_cve_reference_is_not_issue_evidence(message):
+    assert convert(*candidate(message=message, test_id='123', references=['CVE-2004-1607'])) is None
+
+
+def test_actual_directory_listing_and_https_hsts_remain_eligible():
+    assert convert(*candidate(message='Directory indexing found.')) is not None
+    obs, job, processing = candidate(message='Suggested security header missing: strict-transport-security.', scheme='https')
+    from app.nikto_profile import plan
+    job.execution_plan = plan('192.0.2.1', 80, 'https')
+    assert convert(obs, job, processing)['reported_severity'] is None
+
+
+def test_scanner_html_is_inert_readable_text_and_raw_data_is_preserved():
+    from app.scanner_text import readable
+    obs, job, processing = candidate('OWASP ZAP', description='<p>Policy &amp; protection.</p><script>bad()</script>', solution='<p>Set CSP.</p><p>Retest.</p>')
+    original = deepcopy(obs.data)
+    value = convert(obs, job, processing)
+    assert value['fields']['description'] == 'Policy & protection.'
+    assert value['fields']['remediation'] == 'Set CSP.\nRetest.'
+    assert obs.data == original
+    assert readable('version < 2') == 'version < 2'
+
+
+def test_six_severity_chart_reserves_space_for_every_row_and_total():
+    from app.report_pdf_layout import build_severity_chart
+    from app.report_content import ReportStatistic
+    chart = build_severity_chart([ReportStatistic(level, 1) for level in SEVERITIES])
+    assert chart[0].height >= 38 + 6 * 28

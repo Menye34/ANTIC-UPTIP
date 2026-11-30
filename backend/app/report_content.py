@@ -760,6 +760,16 @@ def build_findings_section(snapshot, report_type):
                 ),
             ]
 
+            if finding.classifications:
+                components.insert(0, ReportSection(
+                    title="Source Classifications",
+                    paragraphs=(finding.severity_reason, "Classification review: " + finding.review_status),
+                    tables=(ReportTable(headers=("Detection source", "Reported severity", "Confidence"),
+                        rows=tuple((r['source'], r.get('reported_severity') or 'Not provided',
+                            'Not provided' if r.get('confidence') is None else
+                            ('False positive', 'Low', 'Medium', 'High', 'Confirmed by scanner')[r['confidence']])
+                            for r in finding.classifications)),)))
+
             if references:
                 components.append(ReportSection(
                     title="References",

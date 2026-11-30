@@ -723,6 +723,9 @@ def collect_findings(db, assessment_id):
 
         from .finding_views import effective
         overlay = effective(db, finding)
+        from .finding_views import view
+        from .scanner_text import readable
+        metadata = view(db, finding)
         result.append(ReportFinding(
             id=finding.id,
             title=finding.title,
@@ -730,12 +733,15 @@ def collect_findings(db, assessment_id):
             affected_target=finding.affected_target,
             source=finding.source,
             source_test=finding.source_test,
-            description=finding.description,
+            description=readable(finding.description),
             impact=overlay["impact"],
             security_control=finding.security_control,
             observed_condition=finding.observed_condition,
             detected_issue=finding.detected_issue,
-            remediation=overlay["remediation"],
+            remediation=readable(overlay["remediation"]),
+            classifications=tuple(metadata["classifications"]),
+            severity_reason=metadata["severity_reason"],
+            review_status=metadata["review_status"],
             created_at=finding.created_at,
             evidence=tuple(evidence),
         ))
