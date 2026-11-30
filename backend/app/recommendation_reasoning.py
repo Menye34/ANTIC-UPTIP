@@ -2,6 +2,7 @@
 import json
 from dataclasses import dataclass
 
+from .recommendation_knowledge import knowledge_context
 from .ollama_client import generate, parse_response_json, OllamaUnavailable
 
 SYSTEM = (
@@ -59,6 +60,7 @@ async def reason_service(service, *, settings=None):
         "version": service.version,
         "transport": service.transport,
         "port": service.port,
+        "knowledge": knowledge_context(service),
     }, ensure_ascii=True)
     try:
         result = await generate(system=SYSTEM, prompt=prompt, settings=settings)
