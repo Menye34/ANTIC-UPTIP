@@ -100,6 +100,18 @@ class ReviewHistory:
 
 
 @dataclass(frozen=True)
+class VerifiedRecommendationResult:
+    recommendation_id: str
+    execution_id: str
+    target_id: str
+    profile_id: str
+    scope_revision: int
+    observation_id: str
+    evidence_id: str
+    observation_type: str
+
+
+@dataclass(frozen=True)
 class AssessmentContext:
     assessment_id: str
     scope_revision: int
@@ -108,6 +120,7 @@ class AssessmentContext:
     tests: tuple[TestHistory, ...] = ()
     reviews: tuple[ReviewHistory, ...] = ()
     decisions: tuple[tuple[str, str], ...] = ()
+    verified_results: tuple[VerifiedRecommendationResult, ...] = ()
 
 
 def build_context(*, assessment_id, scope_revision, authorized_target_ids,
