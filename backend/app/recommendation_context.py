@@ -3,7 +3,6 @@
 Callers must supply assessment-scoped, verified observations. Normalization
 does not grant authorization or establish vulnerabilities.
 """
-import re
 from dataclasses import dataclass
 from ipaddress import IPv4Address
 
@@ -38,9 +37,12 @@ def service_fact(observation):
     version = data.get("version")
     if (data.get("state") != "open" or type(port) is not int
             or not 1 <= port <= 65535 or transport not in ("tcp", "udp")
-            or not isinstance(service, str)
-            or not re.fullmatch(r"[a-z0-9][a-z0-9_.+-]{0,79}", service)):
+            or (service is not None and not isinstance(service, str))):
         return None
+    # Labels are evidence, not executable instructions or capability identifiers.
+    if service is not None and not service.isprintable() and service != "":
+        return None
+    service = (service or "").strip() or "unknown"
     if version is not None and (
         not isinstance(version, str) or not version.strip()
         or len(version) > 120 or not version.isprintable()
